@@ -11,6 +11,8 @@
 
 One name. Not a project title — a name, the way a cello is called a cello.
 
+The Violink
+
 ## 2. What it is
 
 One sentence. All three of your names underneath it.
@@ -162,12 +164,15 @@ How Grain Duration, Density, and Bandwidth, Affect the Sound
 - The randomness of the other per-grain parameters is not fully decided.
 
 - Design Changes
-  - Make chain links smaller to reduce chance for tangling
+  - Make chain links smaller to reduce chance for tangling (Smaller but more total links, may increase print time be wary)
   - Reduce size of sensor points by around half
-  - Increase size of the handle, allow for inclusion of a button.
-  - Determine how to set sensors upon chain with proper wiring
-  - Make handle more comfortable to hold for faster spin velocity
-  - Add another platform close to handle for microcontroller to sit so it doesn't have to be on the handle
+  - Increase size of the handle, allow for inclusion of a button. (May not work with a rounded handle, experiment)
+  - Determine how to set sensors upon chain with proper wiring (Sensor at base/make first link from handle a platform - linear movement, second sensor at end of chain, same as current mode, middle platform for multiplexor and ESP32)
+  - Make handle more comfortable to hold for faster spin velocity (Rounded design?)
+  - ~~Add another platform close to handle for microcontroller to sit so it doesn't have to be on the handle~~
+  - ESP32 Feather will need a power source to function, will need to have a powersouce at the base of the instrument as to not offset weight
+  - Inclusion of a location for a battery pack to power the ESP32 Feather, most likely near the gyroscope that will be placed at the base of the instrument.
+  - \
 
 ## 9. The timeline
 
@@ -191,8 +196,8 @@ sound design, testing, writing.
 
 | Person | Credit hours | What they own | This week | Next week |
 |---|---|---|---|---|
-| Caleb | 1 | Hardware and Physical Design | Wiring and connecting the instrument and sensors. | Have wiring complete and ready for sensor mapping testing. |
-| Sam | 2 |Sound synthesis-ML connection. | Then modify my existing granular synthesis patch from sampling synthesis to something more intrinsic (physical modelling). Adjustments for Grain Duration, Density, Bandwidth, and macro pitch. The cloud generator should be primed to connect to the ML. | Go in depth with IRIS and connect the ML patch to the granular.|
+| Caleb | 1 | Hardware and Physical Design | Extend Wiring between multiplexor and top sensor, physically attach all hardware to the prototype, begin designing final model with listed changes in mind | Have project ready for hand-off experimental testing |
+| Sam | 2 |Sound synthesis-ML connection. | Integrate violin-poly into the granular synth. Finish the iris script (including wifi connection) with Talal so that everything connects! | Create plan for next steps post user testing. |
 | Talal | 2 | ML and Programming | Work with a glove prototype (mechanical keys) and simple example chain prototype as inputs for the model. Solder stemma connections for accelerometer/gyroscope. | Interface with IRIS, getting a proper connection and data flow from sensors, getting a proper connection for the glove keys. Further understand IRIS's part within the workflow. |
 
 
