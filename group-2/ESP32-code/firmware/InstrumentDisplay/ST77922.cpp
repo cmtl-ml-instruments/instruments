@@ -2,6 +2,11 @@
 #include <SPI.h>
 #include "driver/spi_master.h"
 #include "ST77922.h"
+#include "esp_attr.h"
+
+// The frame lives in PSRAM. Reserve a small internal DMA buffer so screen
+// updates never need a large temporary allocation after audio/Wi-Fi start.
+static DMA_ATTR uint16_t pixelTransfer[1024];
 
 // Register initialization sequence for this board's ST77922 panel.
 static const lcd_init_cmd st77922_lcd_init[] = {
@@ -256,8 +261,9 @@ void ST77922::Fill_Colors(uint16_t sx, uint16_t sy, uint16_t w, uint16_t h, uint
         {
             espit.base.flags = (SPI_TRANS_MODE_QIO | SPI_TRANS_VARIABLE_CMD | SPI_TRANS_VARIABLE_ADDR | SPI_TRANS_VARIABLE_DUMMY);
         }
-        tx_len = (total>TX_LEN)?TX_LEN:total;
-        espit.base.tx_buffer = tx_buf;
+        tx_len = (total > 1024) ? 1024 : total;
+        memcpy(pixelTransfer, tx_buf, tx_len * sizeof(uint16_t));
+        espit.base.tx_buffer = pixelTransfer;
         espit.base.length = tx_len * 16;
         spi_device_polling_transmit(qspi, (spi_transaction_t *)&espit);
         total -= tx_len;

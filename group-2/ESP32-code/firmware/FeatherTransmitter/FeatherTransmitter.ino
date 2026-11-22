@@ -9,7 +9,7 @@
 #include <SensorPacket.h>
 
 // Station MAC of the paired receiver. Update this if the receiver is replaced.
-constexpr uint8_t DISPLAY_MAC[6] = {0x44,0x1B,0xF6,0xCE,0x62,0xE4};
+constexpr uint8_t DISPLAY_MAC[6] = {0x7C,0xE8,0xB1,0xB0,0xCA,0x30}; // 3.5-inch display, identified over USB.
 bool radioReady = false;
 bool sendBusy = false;
 uint32_t sessionId = 0, txDelivered = 0, txFailed = 0, txSkipped = 0;
@@ -125,8 +125,31 @@ int16_t signedWord(const uint8_t *data) {
 void printHeader() {
   Serial.println("# Feather LSM6DSOX: 104 Hz, +/-4 g, +/-500 deg/s; raw, uncalibrated");
   Serial.println("# h=header/help; d=diagnostics; acceleration includes gravity");
-  Serial.println("# ESP-NOW channel 1 -> display 44:1B:F6:CE:62:E4; USB does not gate wireless");
+  Serial.printf("# ESP-NOW channel %u -> display %02X:%02X:%02X:%02X:%02X:%02X; USB does not gate wireless\n",
+                unsigned(sensorlink::CHANNEL), DISPLAY_MAC[0], DISPLAY_MAC[1], DISPLAY_MAC[2],
+                DISPLAY_MAC[3], DISPLAY_MAC[4], DISPLAY_MAC[5]);
   Serial.println("sequence,sample_us,ax_m_s2,ay_m_s2,az_m_s2,gx_rad_s,gy_rad_s,gz_rad_s");
+}
+
+// Read-only diagnostics, run only while acquisition is offline. A bus response
+// is separate from a supported chip ID (LSM6DSOX WHO_AM_I must be 0x6C).
+void printImuProbe() {
+  Serial.printf("# I2C pins SDA=%u SCL=%u", unsigned(SDA), unsigned(SCL));
+#ifdef I2C_POWER
+  Serial.printf(" power_pin=%u level=%d", unsigned(I2C_POWER), digitalRead(I2C_POWER));
+#endif
+  Serial.println();
+  const uint8_t savedAddress = imuAddress;
+  for (uint8_t address : {0x6A, 0x6B}) {
+    imuAddress = address;
+    Wire.beginTransmission(address);
+    const uint8_t status = Wire.endTransmission();
+    uint8_t identity = 0;
+    const bool readable = status == 0 && readRegisters(WHO_AM_I, &identity, 1);
+    Serial.printf("# I2C address=0x%02X ack=%u status=%u identity_read=%u WHO_AM_I=0x%02X expected=0x6C\n",
+                  address, status == 0, unsigned(status), readable, identity);
+  }
+  imuAddress = savedAddress;
 }
 
 void sensorFault(const char *reason) {
@@ -172,6 +195,7 @@ void loop() {
         radioReady, (unsigned long)__atomic_load_n(&txDelivered, __ATOMIC_RELAXED),
         (unsigned long)__atomic_load_n(&txFailed, __ATOMIC_RELAXED),
         (unsigned long)txSkipped, (unsigned long)sessionId, WiFi.macAddress().c_str());
+      if (!ready) printImuProbe();
     }
   }
   if (!ready) {
