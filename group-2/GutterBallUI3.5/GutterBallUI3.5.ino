@@ -1,20 +1,19 @@
 //CDC On boot : Enabled
 //PSRAM : OPI PSRAM
+//Flash Size : 8MB (64Mb)
+//Partition Scheme : 8M with spiffs (3MB APP/1.5MB SPIFFS)
 
 #include <Wire.h>
+#include <SPI.h>
 #include <ST77922.h>
 #include <ST77922_Touch.h>
 #include <lvgl.h>
-#include "src/ui/ui.h"
-#include "src/ui/screens.h"
-#include "src/ui/actions.h"
-#include <SPI.h>
 #include <AMY-Arduino.h>
 #include <ES8311.h>
-#include <Preferences.h>
+#include "FeatherMotion.h"
+#include "src/ui/ui.h"
+#include "src/ui/screens.h"
 #include "src/ui/vars.h"
-#include <Adafruit_LSM6DSOX.h>
-#include <LittleFS.h>
 
 #define IRIS_MAX_OUT 32   //iris allows 16 outputs by default; we learn 18, so raise the limit (must come before the #include)
 #include "iris.h"
@@ -71,10 +70,10 @@ enum ParamId { //An enum where each value represents a parameter
 };
 
 struct Param {
-  int osc;              //Which oscillator in the synth's voice
-  const char* amyCode;  //AMY's letter for this parameter (nullptr = not sent to AMY yet)
+  const int osc;        //Which oscillator in the synth's voice
+  const char amyCode;  //AMY's letter for this parameter ('\0' = not sent to AMY yet)
   int32_t value;        //Current slider value
-  float scale;          //AMY recieves value/scale
+  const float scale;    //AMY recieves the real value = value/scale
   const char* labelf;   //How label is formatted
 };
 
@@ -82,32 +81,32 @@ struct Param {
 //  osc  amyCode  start value  scale    label format
 Param params[] = {
   //Mix page: 0-100 -> 0.00-1.00
-  {0, "a",     0,    100.0f, "%.2f"    },   //A level
-  {3, "a",     0,    100.0f, "%.2f"    },   //B level
-  {6, "a",     0,    100.0f, "%.2f"    },   //C level
+  {0, 'a',     0,    100.0f, "%.2f"    },   //A level
+  {3, 'a',     0,    100.0f, "%.2f"    },   //B level
+  {6, 'a',     0,    100.0f, "%.2f"    },   //C level
   //Sources page: mod index 0-100 -> 0.0-10.0 (adjust scale by ear once it's connected to AMY)
-  {2, "a",     0,    10.0f,  "%.1f"    },   //A mod index
-  {5, "a",     0,    10.0f,  "%.1f"    },   //B mod index
-  {8, "a",     0,    10.0f,  "%.1f"    },   //C mod index
+  {2, 'a',     0,    10.0f,  "%.1f"    },   //A mod index
+  {5, 'a',     0,    10.0f,  "%.1f"    },   //B mod index
+  {8, 'a',     0,    10.0f,  "%.1f"    },   //C mod index
   //Sources page: feedback 0-100 -> 0.00-1.00 (AMY's feedback range is 0-1)
-  {0, "b",     0,    100.0f, "%.2f"    },   //A feedback
-  {3, "b",     0,    100.0f, "%.2f"    },   //B feedback
-  {6, "b",     0,    100.0f, "%.2f"    },   //C feedback
+  {0, 'b',     0,    100.0f, "%.2f"    },   //A feedback
+  {3, 'b',     0,    100.0f, "%.2f"    },   //B feedback
+  {6, 'b',     0,    100.0f, "%.2f"    },   //C feedback
   //Filters page (set each slider's min/max in EEZ to the range in the comment)
-  {0, nullptr, 684,  1.0f,   "%.0f"      },   //Global cutoff:     100 to 8000       -> Hz
-  {0, nullptr, 7,    10.0f,  "%.1f"      },   //Global resonance:  0 to 100          -> 0.0-10.0
-  {0, nullptr, 0,    10.0f,  "%+.1f"     },   //A relative cutoff: -30 to 30         -> -3.0 to +3.0 octaves
-  {0, nullptr, 0,    10.0f,  "%+.1f"     },   //B relative cutoff: -30 to 30
-  {0, nullptr, 0,    10.0f,  "%+.1f"     },   //C relative cutoff: -30 to 30
-  {0, nullptr, 0,    100.0f, "%.2f"      },   //Filter env amount: 0 to 100          -> 0.00-1.00
-  {0, nullptr, 300,  1.0f,   "%.0f"      },   //Filter env decay:  10 to 2000        -> ms
+  {0, '\0', 684,  1.0f,   "%.0f"      },   //Global cutoff:     100 to 8000       -> Hz
+  {0, '\0', 7,    10.0f,  "%.1f"      },   //Global resonance:  0 to 100          -> 0.0-10.0
+  {0, '\0', 0,    10.0f,  "%+.1f"     },   //A relative cutoff: -30 to 30         -> -3.0 to +3.0 octaves
+  {0, '\0', 0,    10.0f,  "%+.1f"     },   //B relative cutoff: -30 to 30
+  {0, '\0', 0,    10.0f,  "%+.1f"     },   //C relative cutoff: -30 to 30
+  {0, '\0', 0,    100.0f, "%.2f"      },   //Filter env amount: 0 to 100          -> 0.00-1.00
+  {0, '\0', 300,  1.0f,   "%.0f"      },   //Filter env decay:  10 to 2000        -> ms
   //FX page (set each slider's min/max in EEZ to the range in the comment)
-  {0, nullptr, 0,    1.0f,   "%.0f"      },   //Vibrato depth:     0 to 100          -> cents
-  {0, nullptr, 50,   10.0f,  "%.1f"      },   //Vibrato rate:      5 to 100          -> 0.5-10.0 Hz
-  {0, nullptr, 0,    1.0f,   "%.0f"      },   //Detune:            0 to 50           -> cents
-  {0, nullptr, 0,    100.0f, "%.2f"      },   //Chorus mix:        0 to 100          -> 0.00-1.00
-  {0, nullptr, 0,    100.0f, "%.2f"      },   //Echo mix:          0 to 100          -> 0.00-1.00
-  {0, nullptr, 0,    100.0f, "%.2f"      },   //Reverb mix:        0 to 100          -> 0.00-1.00
+  {0, '\0', 0,    1.0f,   "%.0f"      },   //Vibrato depth:     0 to 100          -> cents
+  {0, '\0', 50,   10.0f,  "%.1f"      },   //Vibrato rate:      5 to 100          -> 0.5-10.0 Hz
+  {0, '\0', 0,    1.0f,   "%.0f"      },   //Detune:            0 to 50           -> cents
+  {0, '\0', 0,    100.0f, "%.2f"      },   //Chorus mix:        0 to 100          -> 0.00-1.00
+  {0, '\0', 0,    100.0f, "%.2f"      },   //Echo mix:          0 to 100          -> 0.00-1.00
+  {0, '\0', 0,    100.0f, "%.2f"      },   //Reverb mix:        0 to 100          -> 0.00-1.00
 };
 
 char labelBufs[NUM_PARAMS][24];   //One 24-character text buffer per parameter
@@ -144,8 +143,8 @@ void sendParam(int id) {
   const Param& p = params[id];
   if (!p.amyCode) return;   //no AMY letter yet: the slider and label still work, AMY just isn't told
   char msg[32];
-  snprintf(msg, sizeof(msg), "v%d%s%.3f", p.osc, p.amyCode, p.value / p.scale);
-  if (strcmp(p.amyCode, "a") == 0 && p.osc % 3 != 0) { //strcamp comparers two strings and returns 0 when they are ==
+  snprintf(msg, sizeof(msg), "v%d%c%.3f", p.osc, p.amyCode, p.value / p.scale);
+  if (p.amyCode == 'a' && p.osc % 3 != 0) {
     strcat(msg, ",,0,0"); //adds ",,0,0" at the end of msgs not sent to ALGO osc. This makes the messasges something like v2a3.500,,0,0
                           //so that it doesn't mess with the other components of amplitude
   }
@@ -175,13 +174,13 @@ void sendAllParams() {
 // ============================================================================
 
 //Must list the same values, in the same order, as the dropdown options in EEZ.
-static const float RATIOS[] = { 0.5f, 1.0f, 1.41f, 1.5f, 2.0f, 2.5f, 3.0f, 4.0f, 5.0f, 6.0f, 7.0f, 9.0f };
-static constexpr int NUM_RATIOS = sizeof(RATIOS) / sizeof(RATIOS[0]);
+const float RATIOS[] = { 0.5f, 1.0f, 1.41f, 1.5f, 2.0f, 2.5f, 3.0f, 4.0f, 5.0f, 6.0f, 7.0f, 9.0f };
+const int NUM_RATIOS = std::size(RATIOS);
 
 #define RATIO_START 1                   //position each dropdown starts on (1 = ratio 1)
 static int32_t ratioSel[3] = { RATIO_START, RATIO_START, RATIO_START };   //pairs A, B, C
-static const int PITCH_OFFSETS[] = { -12, -7, 0, 7, 12 };
-static const int NUM_PITCH_OFFSETS = 5;
+const int PITCH_OFFSETS[] = { -12, -7, 0, 7, 12 };
+const int NUM_PITCH_OFFSETS = std::size(PITCH_OFFSETS);
 #define PITCH_OFFSET_START 2
 static int32_t pitchOffsetSel[3] = { PITCH_OFFSET_START, PITCH_OFFSET_START, PITCH_OFFSET_START };
 
@@ -222,16 +221,20 @@ void sendAllRatios() {
 // and each pair's filter type comes from its dropdown.
 // ============================================================================
 
-#define CUTOFF_MIN_HZ     50.0f      //keeps a low global cutoff + negative offset from going too low
-#define CUTOFF_MAX_HZ     15000.0f   //and a high one + positive offset from going too high
-#define CUTOFF_LOW_HZ     100.0f    //cutoff at the bottom of the slider
-#define CUTOFF_HIGH_HZ    8000.0f   //cutoff at the top
-#define CUTOFF_SLIDER_MAX 1000
-#define FE_MAX_OCTAVES    4.0f
-#define KEY_TRACKING 0.75f
-#define KEY_TRACKING_REFERENCE 60
+#define CUTOFF_MIN_HZ           50.0f      //keeps a low global cutoff + negative offset from going too low
+#define CUTOFF_MAX_HZ           15000.0f   //and a high one + positive offset from going too high
+#define CUTOFF_LOW_HZ           100.0f    //cutoff at the bottom of the slider
+#define CUTOFF_HIGH_HZ          8000.0f   //cutoff at the top
+#define CUTOFF_SLIDER_MAX       1000
+#define FE_MAX_OCTAVES          4.0f
+#define KEY_TRACKING            0.75f
+#define KEY_TRACKING_REFERENCE  60
 float currentNote = KEY_TRACKING_REFERENCE;
 float pairCutoffHz[3];             //the cutoff each pair actually gets, A B C
+#define NUM_FILTER_TYPES  3
+#define FILTER_TYPE_START 0   //low-pass, same as the G1 the sketch already sends
+const char *FILTER_TYPE_NAMES[NUM_FILTER_TYPES] = { "Low-pass", "Band-pass", "High-pass" };
+static int32_t filterType[3] = { FILTER_TYPE_START, FILTER_TYPE_START, FILTER_TYPE_START };   //AMY filter type (G) for A, B, C
 
 //Recalculates all three pairs' cutoffs. Runs whenever the global or a relative cutoff changes.
 
@@ -273,13 +276,6 @@ void sendFilterEnvelope() {
     amy_add_message(msg);
   }
 }
-
-//Dropdown position = AMY's filter type (G): 0 low-pass, 1 band-pass, 2 high-pass (sendFilterType() adds 1 for proper AMY formatting)
-//as long as the dropdown options are in that order in EEZ.
-#define NUM_FILTER_TYPES  3
-#define FILTER_TYPE_START 0   //low-pass, same as the G1 the sketch already sends
-static const char *FILTER_TYPE_NAMES[NUM_FILTER_TYPES] = { "Low-pass", "Band-pass", "High-pass" };
-static int32_t filterType[3] = { FILTER_TYPE_START, FILTER_TYPE_START, FILTER_TYPE_START };   //A B C
 
 void sendFilterType(int pair) {
   char msg[16];
@@ -370,8 +366,7 @@ static int32_t arpPattern = 0;
 //Starting note. If it's a SLIDER whose values are MIDI note numbers, leave the offset at 0.
 //If it's a DROPDOWN (or roller) listing one note per semitone, set the offset to the MIDI number
 //of its FIRST option, e.g. 36 if the list starts at C2. Then note = position + offset.
-#define STARTING_NOTE_OFFSET 0
-static int32_t startingNoteRaw = 60 - STARTING_NOTE_OFFSET;   //starts on C4
+static int32_t startingNote = 60;   //starts on C4
 
 //Relative pitch: symmetrical slider, -240 to 240 in EEZ -> -24.0 to +24.0 semitones
 #define RELATIVE_PITCH_SCALE 10.0f
@@ -403,20 +398,16 @@ float noteToHz(float note) {
   return 440.0f * powf(2.0f, (note - 69.0f) / 12.0f);
 }
 
-int startingNote() {
-  return startingNoteRaw + STARTING_NOTE_OFFSET;
-}
-
 //Starting note + relative pitch, as a MIDI note with decimals (used as-is in Continuous mode)
 float targetNote() {
-  float n = startingNote() + relativePitch / RELATIVE_PITCH_SCALE;
+  float n = startingNote + relativePitch / RELATIVE_PITCH_SCALE;
   return constrain(n, (float)NOTE_LOWEST, (float)NOTE_HIGHEST);
 }
 
 //The scale note closest to `note`. The starting note is the scale's root (its "home" note).
 int nearestScaleNote(float note) {
   const Scale &sc = SCALES[scaleSel];
-  int root = startingNote();
+  int root = startingNote;
   int best = root;
   float bestDist = 1e9f;
   for (int oct = -6; oct <= 6; oct++) {
@@ -429,12 +420,12 @@ int nearestScaleNote(float note) {
   return best;
 }
 
+static char relPitchBuf[16], arpMinBuf[8], arpMaxBuf[8];
+
 //The actual note an arp range knob points at: starting note + its offset, kept between C1 and C8
 int arpRangeNote(int32_t offset) {
-  return constrain(startingNote() + (int)offset, NOTE_LOWEST, NOTE_HIGHEST);
+  return constrain(startingNote + (int)offset, NOTE_LOWEST, NOTE_HIGHEST);
 }
-
-static char relPitchBuf[16], arpMinBuf[8], arpMaxBuf[8];
 
 //Reads BOTH knobs of the arp range slider straight from LVGL whenever it moves. It's added after
 //EEZ's own handler, so it runs last and stores the right value for each knob, even if EEZ's
@@ -564,7 +555,7 @@ static int arpWalk = 0;
 
 bool inScale(int note) {
   const Scale &sc = SCALES[scaleSel]; //&sc makes a reference to SCALES[scaleSel] rather than a copy of it
-  int degree = ((note - startingNote()) % 12 + 12) % 12; //finds the note's position within its octave
+  int degree = ((note - startingNote) % 12 + 12) % 12; //finds the note's position within its octave
   for (int k = 0; k < sc.count; k++) { //sc.count is the number of notes in the scale
     if (sc.steps[k] == degree) { //checks each scale degree and returns true if the given note is in the scale
       return true;
@@ -587,7 +578,7 @@ void buildArpNotes() {
 int nextArpNote() {
   buildArpNotes();
   if (arpCount == 0) {
-    return startingNote();
+    return startingNote;
   }
   int n = arpCount;
   int idx; //index
@@ -657,23 +648,20 @@ static const NavItem NAV_ITEMS[] = {
   { "Pitch",       SCREEN_ID_PITCH       },
   //Presets isn't here: it has its own button in the top-right corner (TOP BAR section)
 };
-static constexpr int NAV_COUNT = sizeof(NAV_ITEMS) / sizeof(NAV_ITEMS[0]);
+static constexpr int NAV_COUNT = 5;
 
 #define NAV_HEIGHT       30   // pixels; keep the bottom 30 px of every EEZ page empty
-#define NAV_HIDE_ON_PAGE 0    // 0 = shown on every page, or a SCREEN_ID_... to hide it on that page
 
 static lv_obj_t *navBar = nullptr;
 static lv_obj_t *navBtns[NAV_COUNT];
 
-// Highlight the current page's button, and hide the bar on NAV_HIDE_ON_PAGE.
+// Highlight the current page's button.
 void navUpdate(enum ScreensEnum id) {
   if (!navBar) return;
   for (int i = 0; i < NAV_COUNT; i++) {
     if (NAV_ITEMS[i].page == id) lv_obj_add_state(navBtns[i], LV_STATE_CHECKED);
     else                         lv_obj_clear_state(navBtns[i], LV_STATE_CHECKED);
   }
-  if (id == NAV_HIDE_ON_PAGE) lv_obj_add_flag(navBar, LV_OBJ_FLAG_HIDDEN);
-  else                        lv_obj_clear_flag(navBar, LV_OBJ_FLAG_HIDDEN);
 }
 
 void hookDropdowns();                 // defined in the DROPDOWNS section below
@@ -732,8 +720,8 @@ void navCreate() {
 
 #define VOLUME_START   0    // volume at power-on, 0-100
 #define VOLUME_PANEL_W 52    // pixels; keep the right 56 px of every EEZ page empty
-#define AMY_VOLUME_MAX 2.0f // AMY volume at the top of the slider (AMY's default is 1.0, max about 10)
-#define CODEC_VOLUME   75   // fixed codec output level, 0-100
+#define AMY_VOLUME_MAX 4.0f // AMY volume at the top of the slider (AMY's default is 1.0, max about 10)
+#define CODEC_VOLUME   90   // fixed codec output level, 0-100
 
 bool codecReady = false;     // set in setup() once the codec answers
 bool amyReady   = false;     // set in setup() once AMY has started
@@ -801,8 +789,10 @@ void volumeCreate() {
 // TOP BAR: Record and Undo buttons, a status label, and the Presets button, on LVGL's top layer
 // (every page except Presets)
 // ============================================================================
-// UI only for now: the buttons call onRecord() / onUndo(), which just report that they were
-// pressed. When iris is added, its code goes inside those two functions.
+// Record saves an IMU pose along with the current state of AMY parameters
+// Undo deletes the last recorded pose
+// The mode button switches between Teach and Play mode
+// Teach is where you record poses, Play is when the ML algorithm blends between poses
 
 void irisRecord();       //defined in the IRIS section
 void irisUndo();         //defined in the IRIS section
@@ -824,7 +814,7 @@ void topBarUpdate(enum ScreensEnum id) {
   }
 }
 
-//Shows text in the status label (top-left, every page)
+//Shows text on the Teach/Play mode button
 void setStatus(const char *text) {
   if (statusLbl) lv_label_set_text(statusLbl, text);
 }
@@ -931,12 +921,8 @@ void hookDropdowns() {
 
 // ============================================================================
 // PRESETS: a scrolling list of saved sounds, with Save (asks for a name), Load, Edit (rename)
-// and Delete (asks first). Presets are kept in flash, so they survive power-off.
+// and Delete (asks first). Presets are currently kept in RAM so they are lost at power-off
 // ============================================================================
-
-void irisSaveToPreset(int i);                              //defined in the IRIS section
-void irisLoadFromPreset(int i);                            //defined in the IRIS section
-void irisDeletePresetFile(int removed, int countBefore);   //defined in the IRIS section
 
 #define MAX_PRESETS     16
 #define PRESET_NAME_LEN 24   //including the end-of-text character, so names are up to 23 letters
@@ -953,7 +939,9 @@ struct Preset {
 static Preset presets[MAX_PRESETS];
 static int    presetCount = 0;
 static int    presetSel   = -1;        //which preset is selected in the list, -1 = none
-static Preferences presetStore;
+
+static lv_obj_t *namePopup = nullptr, *nameTextarea = nullptr;
+static int renameIndex = -1;   //-1 = naming a new preset, otherwise renaming this one
 
 //Note: functions here take a preset's NUMBER, not a Preset. The Arduino IDE adds a declaration of
 //every function at the top of the sketch, above this struct, where "Preset" doesn't exist yet,
@@ -965,7 +953,7 @@ void snapshotTo(int i) {
   Preset &p = presets[i];
   for (int k = 0; k < NUM_PARAMS; k++) p.values[k] = params[k].value;
   for (int k = 0; k < 3; k++) { p.ratio[k] = ratioSel[k]; p.filterTypes[k] = filterType[k]; p.pitchOffsets[k] = pitchOffsetSel[k]; }
-  p.perfMode = performanceMode;  p.scale = scaleSel;     p.startNote = startingNoteRaw;
+  p.perfMode = performanceMode;  p.scale = scaleSel;     p.startNote = startingNote;
   p.relPitch = relativePitch;    p.arpMin = arpRangeMin; p.arpMax = arpRangeMax;
   p.arpPat   = arpPattern;     p.arpSpeed = arpSpeedBpm;
 }
@@ -976,49 +964,14 @@ void applyPreset(int i) {
   const Preset &p = presets[i];
   for (int k = 0; k < NUM_PARAMS; k++) params[k].value = p.values[k];
   for (int k = 0; k < 3; k++) { ratioSel[k] = p.ratio[k]; filterType[k] = p.filterTypes[k]; pitchOffsetSel[k] = constrain(p.pitchOffsets[k], 0, NUM_PITCH_OFFSETS - 1); }
-  performanceMode = p.perfMode;  scaleSel = p.scale;     startingNoteRaw = p.startNote;
+  performanceMode = p.perfMode;  scaleSel = p.scale;     startingNote = p.startNote;
   relativePitch   = p.relPitch;  arpRangeMin = p.arpMin; arpRangeMax = p.arpMax;
   arpPattern      = p.arpPat;    arpSpeedBpm = constrain(p.arpSpeed, ARP_SPEED_MIN, ARP_SPEED_MAX);
   sendAllParams();
   sendAllRatios();
   sendAllFilterTypes();
   updatePitchUI();   //show the right Pitch page controls for the loaded mode
-  irisLoadFromPreset(i);   //and the iris poses it was saved with
 }
-
-// ---- Flash storage (one entry per preset: "p0", "p1", ...) ----
-
-void savePresetsToFlash() {
-  presetStore.begin("presets", false);
-  presetStore.putInt("count", presetCount);
-  for (int i = 0; i < presetCount; i++) {
-    char key[8];
-    snprintf(key, sizeof key, "p%d", i);
-    presetStore.putBytes(key, &presets[i], sizeof(Preset));
-  }
-  presetStore.end();
-}
-
-//Skips any stored preset whose size doesn't match: that happens after params[] gains a slider,
-//since old presets don't have a value for it.
-void loadPresetsFromFlash() {
-  presetStore.begin("presets", true);
-  int n = presetStore.getInt("count", 0);
-  presetCount = 0;
-  for (int i = 0; i < n && i < MAX_PRESETS; i++) {
-    char key[8];
-    snprintf(key, sizeof key, "p%d", i);
-    if (presetStore.getBytesLength(key) == sizeof(Preset)) {
-      presetStore.getBytes(key, &presets[presetCount], sizeof(Preset));
-      presets[presetCount].name[PRESET_NAME_LEN - 1] = '\0';   //always end the name safely
-      presetCount++;
-    }
-  }
-  presetStore.end();
-  Serial.printf("[PRESETS] Loaded %d preset(s) from flash\n", presetCount);
-}
-
-// ---- The list ----
 
 //Grey out Load, Edit and Delete unless a preset is selected
 static void setEnabled(lv_obj_t *btn, bool on) {
@@ -1065,8 +1018,6 @@ void rebuildPresetList() {
   updatePresetButtons();
 }
 
-// ---- Pop-ups: a simple message, the delete confirmation, and the name keyboard ----
-
 static void close_msgbox_cb(lv_event_t *e) {
   lv_msgbox_close_async(lv_event_get_current_target(e));
 }
@@ -1082,10 +1033,8 @@ void showMessage(const char *title, const char *text) {
 void deletePreset(int i) {
   if (i < 0 || i >= presetCount) return;
   for (int k = i; k < presetCount - 1; k++) presets[k] = presets[k + 1];   //close the gap
-  irisDeletePresetFile(i, presetCount);                                    //and shift the iris files to match
   presetCount--;
   presetSel = -1;
-  savePresetsToFlash();
   rebuildPresetList();
 }
 
@@ -1095,9 +1044,6 @@ static void delete_confirm_cb(lv_event_t *e) {
   if (pressed && strcmp(pressed, "Delete") == 0) deletePreset(presetSel);
   lv_msgbox_close_async(m);
 }
-
-static lv_obj_t *namePopup = nullptr, *nameTextarea = nullptr;
-static int renameIndex = -1;   //-1 = naming a new preset, otherwise renaming this one
 
 static void closeNamePopup() {
   if (!namePopup) return;
@@ -1117,14 +1063,12 @@ static void name_keyboard_cb(lv_event_t *e) {
 
   if (renameIndex < 0) {                       //new preset: today's settings, under this name
     snapshotTo(presetCount);
-    irisSaveToPreset(presetCount);             //and the iris poses
     strcpy(presets[presetCount].name, name);
     presetSel = presetCount;
     presetCount++;
   } else {                                     //rename only: the settings stay as they were
     strcpy(presets[renameIndex].name, name);
   }
-  savePresetsToFlash();
   rebuildPresetList();
   closeNamePopup();
 }
@@ -1316,12 +1260,12 @@ extern "C" {
   }
 
   // Pitch page: starting note and relative pitch
-  int32_t get_var_starting_note() { return startingNoteRaw; }
-  void set_var_starting_note(int32_t v) { startingNoteRaw = v; }
+  int32_t get_var_starting_note() { return startingNote; }
+  void set_var_starting_note(int32_t v) { startingNote = v; }
   //Starting note label: the starting note's name and octave, e.g. "C4"
   const char *get_var_starting_note_value() {
     static char buf[8];
-    noteName(startingNote(), buf, sizeof buf);
+    noteName(startingNote, buf, sizeof buf);
     return buf;
   }
   int32_t get_var_relative_pitch() { return relativePitch; }
@@ -1417,41 +1361,23 @@ void my_touchpad_read(lv_indev_drv_t *indev_driver, lv_indev_data_t *data) {
 // ============================================================================
 // IMU: LMS6DSOX accelerometer and gyroscope information, smoothed for IRIS training
 // ============================================================================
-// #define IMU_ADDRESS         0x6A  //I2C has all devices on the same two wires (SDA and SCL, pins 38 and 39). So this is the IMU controller's specific "address"
-// #define IMU_INTERVAL_MS     10    //Read IMU data 100 times per second
-// #define TILT_SMOOTHING      0.1f  //Value from 0-1. A lower value is smoother but slower to follow
-// #define ACTIVITY_SMOOTHING  0.02f //averages motion over about half a second since accelerometer data can be much more shaky
+#define IMU_INTERVAL_MS     10    //Read IMU data 100 times per second
+bool imuReady = false;
 
-// Adafruit_LSM6DSOX sox;
-// bool imuReady = false;
+float tiltX = 0;
+float tiltY = 0;
+float tiltZ = 0;
 
-// float tiltX = 0;
-// float tiltY = 0;
-// float tiltZ = 0;
+float activity = 0;
 
-// float activity = 0;
-
-// void readImu() {
-//   sensors_event_t accel; //sensors_event_t is a struct containing int32_t of sensor_id (who did the reading), type (what kind of reading), timestamp (when it was read)
-//   sensors_event_t gyro;
-//   sensors_event_t temp;
-
-//   sox.getEvent(&accel, &gyro, &temp); //writes the results directly to the location of the three variables
-
-//   float ax = accel.acceleration.x / 9.81f;
-//   float ay = accel.acceleration.y / 9.81f;
-//   float az = accel.acceleration.z / 9.81f;
-
-//   tiltX += TILT_SMOOTHING * (ax - tiltX);
-//   tiltY += TILT_SMOOTHING * (ay - tiltY);
-//   tiltZ += TILT_SMOOTHING * (az - tiltZ);
-
-//   float gx = gyro.gyro.x;
-//   float gy = gyro.gyro.y;
-//   float gz = gyro.gyro.z;
-//   float spin = sqrtf(gx * gx + gy * gy + gz * gz);
-//   activity += ACTIVITY_SMOOTHING * (spin - activity);
-// }
+//Reads any new packets from the Feather and copies the smoothed values into our variables
+void readImu() {
+  featherMotion::update();
+  tiltX = featherMotion::features.tiltX;
+  tiltY = featherMotion::features.tiltY;
+  tiltZ = featherMotion::features.tiltZ;
+  activity = featherMotion::features.activity;
+}
 
 
 // ============================================================================
@@ -1478,7 +1404,7 @@ static const Learned LEARNED[] = {
   { P_B_FEEDBACK,        nullptr, 0,   100 },
   { P_C_FEEDBACK,        nullptr, 0,   100 },
   { P_GLOBAL_CUTOFF,     nullptr, 0,   1000 },
-  { P_GLOBAL_RESONANCE,  nullptr, 0,   100 },
+  { P_GLOBAL_RESONANCE,  nullptr, 5,   100 },
   { P_FE_AMOUNT,         nullptr, 0,   100 },
   { P_FE_DECAY,          nullptr, 10,  2000 },
   { P_VIBRATO_DEPTH,     nullptr, 0,   100 },
@@ -1493,12 +1419,10 @@ static constexpr int IRIS_OUTPUTS = sizeof(LEARNED) / sizeof(LEARNED[0]);
 static unsigned char irisMemory[IRIS_ARENA(IRIS_INPUTS, IRIS_HIDDEN, IRIS_OUTPUTS, IRIS_MAX_POSES)];
 static iris *irisModel = nullptr;
 static bool irisPlaying = false; // false = Teach, true = Play
-static bool fsReady = false;     // true once LittleFS has started (needed for poses in presets)
 
 static float recIn[IRIS_MAX_POSES][IRIS_INPUTS];
 static float recOut[IRIS_MAX_POSES][IRIS_OUTPUTS];
 static int32_t recCount = 0;
-static Preferences irisStore;
 
 //Working memory for iris's fast closed-form trainer (iris_train_elm), which solves in milliseconds
 //where iris_train would freeze the screen for many seconds
@@ -1541,14 +1465,6 @@ void irisRetrain() {
     if (r < 0) Serial.println("[IRIS] training refused");
   }
   Serial.printf("[IRIS] retrained: %d poses stored, iris has %d\n", (int)recCount, iris_count(irisModel)); //DEBUG
-
-  //For storing iris presets (from Preferences Library)
-  irisStore.begin("iris", false);
-  irisStore.putInt("count", recCount);
-  irisStore.putInt("outputs", IRIS_OUTPUTS);   //so a changed LEARNED[] table is detected
-  irisStore.putBytes("in", recIn, sizeof recIn);
-  irisStore.putBytes("out", recOut, sizeof recOut);
-  irisStore.end();
 }
 
 //Sets the visible status next to the record button
@@ -1565,19 +1481,14 @@ void irisShowStatus() {
 void irisBegin() {
   irisModel = iris_init(irisMemory, sizeof irisMemory, IRIS_INPUTS, IRIS_HIDDEN, IRIS_OUTPUTS, IRIS_MAX_POSES, 1234);
   if (!irisModel) Serial.println("[IRIS] iris_init failed: check IRIS_MAX_OUT / IRIS_MAX_IN / IRIS_MAX_HID");
-  irisStore.begin("iris", true);
-  recCount = constrain(irisStore.getInt("count", 0), 0, IRIS_MAX_POSES);
-  if (irisStore.getInt("outputs", 0) != IRIS_OUTPUTS) recCount = 0;   //made with a different table: start fresh
-  if (recCount > 0) {
-    irisStore.getBytes("in", recIn, sizeof recIn);
-    irisStore.getBytes("out", recOut, sizeof recOut);
-  }
-  irisStore.end();
-  irisRetrain();
   irisShowStatus();
 }
 
 void irisRecord() {
+  if (!featherMotion::fresh()) {
+    showMessage("Feather offline", "Wait for live motion from the Feather before recording.");
+    return;
+  }
   if (irisPlaying) {
     showMessage("Playing", "Tap PLAY to switch to TEACH before recording.");
     return;
@@ -1615,7 +1526,7 @@ void irisToggleMode() {
 
 //Play mode: iris turns the ball's pose into slider values. Called from loop() on a timer.
 void irisUpdate() {
-  if (!irisModel || !irisPlaying || recCount == 0) return;
+  if (!irisModel || !irisPlaying || recCount == 0 || !featherMotion::fresh()) return;
   float in[IRIS_INPUTS], out[IRIS_OUTPUTS] = {0};
   irisInputs(in);
   iris_predict(irisModel, in, out);
@@ -1634,60 +1545,6 @@ void irisUpdate() {
     if (v != learnedGet(i)) learnedSet(i, v);                //only send what changed
   }
 }
-
-//Iris poses in presets: one file per preset, /iris_p0.bin, /iris_p1.bin, ...
-//These do nothing if LittleFS isn't available (needs a partition scheme with SPIFFS).
-void irisPresetPath(int i, char *buf, size_t len) {
-  snprintf(buf, len, "/iris_p%d.bin", i);
-}
-
-void irisSaveToPreset(int i) {
-  if (!fsReady) return;
-  char path[20];
-  irisPresetPath(i, path, sizeof path);
-  File f = LittleFS.open(path, "w");
-  if (!f) { Serial.printf("[IRIS] Could not write %s\n", path); return; }
-  int32_t header[3] = { IRIS_INPUTS, IRIS_OUTPUTS, recCount };
-  f.write((uint8_t *)header, sizeof header);
-  f.write((uint8_t *)recIn,  sizeof(float) * IRIS_INPUTS  * recCount);
-  f.write((uint8_t *)recOut, sizeof(float) * IRIS_OUTPUTS * recCount);
-  f.close();
-}
-
-void irisLoadFromPreset(int i) {
-  if (!fsReady) return;   //no files: keep the current poses
-  char path[20];
-  irisPresetPath(i, path, sizeof path);
-  recCount = 0;   //if the file is missing or doesn't match, the preset has no poses
-  File f = LittleFS.open(path, "r");
-  if (f) {
-    int32_t header[3];
-    if (f.read((uint8_t *)header, sizeof header) == sizeof header &&
-        header[0] == IRIS_INPUTS && header[1] == IRIS_OUTPUTS) {
-      int32_t n = constrain(header[2], 0, IRIS_MAX_POSES);
-      f.read((uint8_t *)recIn,  sizeof(float) * IRIS_INPUTS  * n);
-      f.read((uint8_t *)recOut, sizeof(float) * IRIS_OUTPUTS * n);
-      recCount = n;
-    }
-    f.close();
-  }
-  if (recCount == 0) irisPlaying = false;   //nothing to play from
-  irisRetrain();
-  irisShowStatus();
-}
-
-void irisDeletePresetFile(int removed, int countBefore) {
-  if (!fsReady) return;
-  char from[20], to[20];
-  irisPresetPath(removed, to, sizeof to);
-  LittleFS.remove(to);
-  for (int k = removed + 1; k < countBefore; k++) {
-    irisPresetPath(k, from, sizeof from);
-    irisPresetPath(k - 1, to, sizeof to);
-    LittleFS.rename(from, to);
-  }
-}
-
 
 // ============================================================================
 // Update synth state:
@@ -1767,10 +1624,7 @@ void setup() {
   topBarUpdate(SCREEN_ID_MIX);   // start on Mix, so make sure they're showing
   hookDropdowns();            // DROPDOWNS: open lists appear above the overlay
   updatePitchUI();            // PITCH: start with the right controls showing for the starting mode
-  fsReady = LittleFS.begin(true);   // FILES: for iris poses in presets (needs a partition scheme with SPIFFS)
-  if (!fsReady) Serial.println("[WARN] LittleFS not available: presets won't save iris poses");
-  loadPresetsFromFlash();     // PRESETS: read the saved presets...
-  presetsUIHook();            // ...and fill the list (if the Presets page already exists)
+  presetsUIHook();            // set up the list (if the Presets page already exists)
 
 
   // ES8311 Codec Init
@@ -1782,18 +1636,11 @@ void setup() {
     Serial.println("[WARN] ES8311 Codec not responding; will continue synthesis.");
   }
 
-  // LSM6DSOX Sensor Init
-  Serial.println("Initializing LSM6DSOX sensor (0x6A)...");
-  if (sox.begin_I2C(IMU_ADDRESS, &Wire)) {
-    imuReady = true;
-    sox.setAccelRange(LSM6DS_ACCEL_RANGE_4_G);
-    sox.setGyroRange(LSM6DS_GYRO_RANGE_500_DPS);
-    sox.setAccelDataRate(LSM6DS_RATE_104_HZ);
-    sox.setGyroDataRate(LSM6DS_RATE_104_HZ);
-    Serial.println("[OK] LSM6DSOX Sensor ready (104 Hz sample rate)!");
-  } else {
-    Serial.println("[FAIL] Could not find LSM6DSOX at 0x6A!");
-  }
+  // Wireless IMU: ESP-NOW receiver for the Feather
+  imuReady = featherMotion::begin();
+  Serial.println(imuReady ? "[OK] ESP-NOW receiver ready" : "[FAIL] ESP-NOW receiver didn't start");
+  Serial.print("This board's MAC: ");
+  Serial.println(WiFi.macAddress());   //must match DISPLAY_MAC in FeatherTransmitter.ino
 
   // AMY Synth Engine Init
   amy_config_t amy_config = amy_default_config();
@@ -1840,7 +1687,7 @@ void setup() {
   sendAllRatios();
   sendAllFilterTypes();
 
-  irisBegin();   //IRIS: load the recordings from last time
+  irisBegin();   //IRIS: create it
 
   delay(10);
 }
@@ -1883,7 +1730,8 @@ void loop() {
   static unsigned long lastImuPrint = 0;
   if (imuReady && millis() - lastImuPrint >= 200) {
     lastImuPrint = millis();
-    Serial.printf("tilt %.2f %.2f %.2f   activity %.2f\n", tiltX, tiltY, tiltZ, activity);
+  if (featherMotion::fresh()) Serial.printf("tilt %.2f %.2f %.2f   activity %.2f\n", tiltX, tiltY, tiltZ, activity);
+  else Serial.println("[ESP-NOW] Waiting for Feather");
   }
 
   //IRIS: in Play mode, turn the ball's pose into slider values
