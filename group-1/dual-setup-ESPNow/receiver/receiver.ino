@@ -3,6 +3,7 @@
 #include <Preferences.h>
 #include "iris.h"
 #include <String>
+#include <Arduino.h>
 
 // Board: Adafruit ESP32-S3 NO PSRAM
 // MAPPING
@@ -18,6 +19,7 @@
 #define OUTPUTS 4        // numbers iris controls
 #define POSES   3        // rows you will teach
 #define SAVE    0        // BOOT button on the display board
+const float g = 9.80665; // acceleration due to gravity
 
 /* TARGET POSES: */
 float sounds[][4] = {
@@ -41,8 +43,17 @@ iris *k;
 /* GLOBALS FOR TEAMMATE'S CALCULUS MATH */
 unsigned long prevMillis = 0;
 float prev_gx = 0, prev_gy = 0, prev_gz = 0;
+float prev_ghx = 0, prev_ghy = 0, prev_ghz = 0; // Gyroscope data from Handle IMU
 float vx = 0, vy = 0, vz = 0; 
 float px = 0, py = 0, pz = 0; 
+
+// Orientation initialization. Press reset to calibrate
+// Tentative calibration orientation is so that flat area is directly perpendicular with vertical.
+// angles relative to the absolute vertical direction.
+// update these. they may be wrong.
+float theta_x = PI/2, theta_y = -PI/2, theta_z = 0;
+// acceleration (m/s^2) relative to the ground.
+float offset_ax = 0, offset_ay = 0, offset_az = 0;
 
 // State tracker to prevent flooding the Serial Monitor with text
 int last_taught = -1;
@@ -50,19 +61,22 @@ int last_taught = -1;
 // The incoming data packet structure (MUST exactly match the sender)
 typedef struct struct_message {
   float ax; float ay; float az;
+  float ghx; float ghy; float ghz;
   float gx; float gy; float gz;
 } struct_message;
 struct_message incomingData;
 
 // Global flags and variables to safely transfer ESP-NOW data to the main loop
 volatile bool newData = false;
-float live_ax = 0, live_ay = 0, live_az = 0; // linear acceleration of the handle gyroscope
+float live_ax = 0, live_ay = 0, live_az = 0; // linear acceleration (m/s^2) of the handle gyroscope relative to freefall
+float live_ghx = 0, live_ghy = 0, live_ghz = 0;
 float live_gx = 0, live_gy = 0, live_gz = 0; // angular velocity of end gyroscope
 
 // ESP-NOW Callback
 void OnDataRecv(const esp_now_recv_info_t *esp_now_info, const uint8_t *incoming, int len) {
   memcpy(&incomingData, incoming, sizeof(incomingData));
   live_ax = incomingData.ax; live_ay = incomingData.ay; live_az = incomingData.az;
+  live_ghx = incomingData.ghx; live_ghy = incomingData.ghy; live_ghz = incomingData.ghz;
   live_gx = incomingData.gx; live_gy = incomingData.gy; live_gz = incomingData.gz;
   newData = true;
 }
@@ -97,10 +111,29 @@ void read_sensor(float *in) {
   in[2] = mag(alphax, alphay, alphaz);
 
   // in[3]: Linear position via double integration
-  vx += delta_t * live_ax; vy += delta_t * live_ay; vz += delta_t * live_az;
-  px += vx * delta_t; py += vy * delta_t; pz += vz * delta_t;
+  // Step 1: update orientation angle by integrating angular vel of Handle IMU
+  // dwx+ changes the y angle and z angle
+  dwx = live_ghx - prev_ghx;
+  dwy = live_ghy - prev_ghy;
+  dwz = live_ghz - prev_ghz;
+  
+  theta_x += dwy * delta_t;
+  theta_y += dwx * delta_t;
+  theta_z += (dwx + dwy) * delta_t;
+  // Step 2: cancel out vertical components of gravity from the g-force measure
+  // Note this requires w to be in radians/s
+  offset_ax = live_ax - g*cos(theta_x);
+  offset_ay = live_ax - g*cos(theta_y);
+  offset_az = live_ax - g*cos(theta_z);
+  // Step 3: doubly integrate acceleration to get position.
+  vx += delta_t * offset_ax; 
+  vy += delta_t * offset_ay;
+  vz += delta_t * offset_az;
+  px += vx * delta_t;
+  py += vy * delta_t;
+  pz += vz * delta_t;
 // gyroscope has to be facing flat.
-  in[3] = pz;
+  in[3] = py;
   prevMillis = currentMillis;
   prev_gx = live_gx;
   prev_gy = live_gy;
@@ -115,12 +148,11 @@ void send_scaled(const float *out) {
   float bandwidth = scale_val(out[2], 0, 80);
   float pitch     = scale_val(out[3], 12, 108);
 
-  // Serial.print(duration);  Serial.print(' ');
-  // Serial.print(density);   Serial.print(' ');
-  // Serial.print(bandwidth); Serial.print(' ');
-  // Serial.println(pitch);
-  // Serial.print(test_var); // linear accel magnitude
-  // Serial.println();
+  Serial.print(duration);  Serial.print(' ');
+  Serial.print(density);   Serial.print(' ');
+  Serial.print(bandwidth); Serial.print(' ');
+  Serial.println(pitch);
+  Serial.println();
 }
 
 void plot(float *vars, String names[], int size) {
@@ -136,15 +168,6 @@ void plot(float *vars, String names[], int size) {
     Serial.print(",");
   }
   Serial.println();
-
-  // Serial.print("handle-acc:");
-  // Serial.print(in[0]);
-  // Serial.print(",end-w:");
-  // Serial.print(in[1]);
-  // Serial.print(",end-alpha:");
-  // Serial.print(in[2]);
-  // Serial.print(",handle-z:");
-  // Serial.print(in[3]);
 }
 
 // Need an SD card to save the state. Should training be part of the loop?
@@ -186,9 +209,12 @@ void loop() {
   float in[INPUTS];
   read_sensor(in);
 
-  String w_names[] = {"x", "y", "z"};
-  float w_val[] = {live_gx, live_gy, live_gz};
-  plot(w_val, w_names, 3);
+  // String all_names[] = {"ax", "ay", "az", "thetax", "thetay", "thetaz", "offset_ax", "offset_ay", "offset_az"};
+  // float all_val[] = {live_ax, live_ay, live_az, theta_x, theta_y, theta_z, offset_ax, offset_ay, offset_az};
+  // plot(all_val, all_names, 9);
+  // String w_names[] = {"x", "y", "z"};
+  // float w_val[] = {live_gx, live_gy, live_gz};
+  // plot(w_val, w_names, 3);
   // String in_names[] = {"handle-acc", "end-w", "end-alpha", "handle-z"};
   // plot(in, in_names, 4);
 
