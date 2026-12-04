@@ -1056,7 +1056,7 @@ void create_screen_filters() {
             objects.global_filter_cutoff_slider = obj;
             lv_obj_set_pos(obj, 100, 241);
             lv_obj_set_size(obj, 134, 10);
-            lv_slider_set_range(obj, 100, 8000);
+            lv_slider_set_range(obj, 0, 1000);
             lv_obj_add_event_cb(obj, event_handler_cb_filters_global_filter_cutoff_slider, LV_EVENT_ALL, 0);
         }
         {
