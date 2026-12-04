@@ -40,36 +40,31 @@ unsigned char saved[2048]; // Buffer to store the model in flash memory
 unsigned char memory[IRIS_ARENA(INPUTS, 12, OUTPUTS, POSES)];
 iris *k;
 
-/* GLOBALS FOR TEAMMATE'S CALCULUS MATH */
-unsigned long prevMillis = 0;
+/* GLOBALS FOR CALCULUS MATH */
+unsigned long prevMicros = 0;
 float prev_gx = 0, prev_gy = 0, prev_gz = 0;
 float prev_ghx = 0, prev_ghy = 0, prev_ghz = 0; // Gyroscope data from Handle IMU
 float vx = 0, vy = 0, vz = 0; 
 float px = 0, py = 0, pz = 0; 
-
-// Orientation initialization. Press reset to calibrate
-// Tentative calibration orientation is so that flat area is directly perpendicular with vertical.
-// angles relative to the absolute vertical direction.
-// update these. they may be wrong.
-float theta_x = PI/2, theta_y = -PI/2, theta_z = 0;
-// acceleration (m/s^2) relative to the ground.
-float offset_ax = 0, offset_ay = 0, offset_az = 0;
+// Velocity (m/s) and Position (meters) from position.ino example for adafruit
+float xVel = 0, yVel = 0, zVel = 0;
+float xPos = 0, yPos = 0, zPos = 0;
 
 // State tracker to prevent flooding the Serial Monitor with text
 int last_taught = -1;
 
 // The incoming data packet structure (MUST exactly match the sender)
 typedef struct struct_message {
-  float ax; float ay; float az;
-  float ghx; float ghy; float ghz;
-  float gx; float gy; float gz;
+  float ax; float ay; float az; // accel from handle (compass)
+  float gx; float gy; float gz; // gyro from the end (lsm6dsox)
+  float ox; float oy; float oz; // orientation from handle (compass)
 } struct_message;
 struct_message incomingData;
 
 // Global flags and variables to safely transfer ESP-NOW data to the main loop
 volatile bool newData = false;
-float live_ax = 0, live_ay = 0, live_az = 0; // linear acceleration (m/s^2) of the handle gyroscope relative to freefall
-float live_ghx = 0, live_ghy = 0, live_ghz = 0;
+float live_ax = 0, live_ay = 0, live_az = 0; // linear acceleration of the handle gyroscope
+float live_ox = 0, live_oy = 0, live_oz = 0;
 float live_gx = 0, live_gy = 0, live_gz = 0; // angular velocity of end gyroscope
 
 // ESP-NOW Callback
@@ -78,6 +73,8 @@ void OnDataRecv(const esp_now_recv_info_t *esp_now_info, const uint8_t *incoming
   live_ax = incomingData.ax; live_ay = incomingData.ay; live_az = incomingData.az;
   live_ghx = incomingData.ghx; live_ghy = incomingData.ghy; live_ghz = incomingData.ghz;
   live_gx = incomingData.gx; live_gy = incomingData.gy; live_gz = incomingData.gz;
+  live_ox = incomingData.ox; live_oy = incomingData.oy; live_oz = incomingData.oz;
+
   newData = true;
 }
 
@@ -95,8 +92,14 @@ void read_sensor(float *in) {
   // Using and angular velocity of end gyroscope from Feather ESPNOW
   // in: array to write to.
   // Fill in with the physical parameter values.
-  unsigned long currentMillis = millis();
-  float delta_t = (currentMillis - prevMillis) / 1000.0;
+  unsigned long currentMicros = micros();
+  float delta_t = (currentMicros - prevMicros) / 1000000.0f;
+  prevMicros = currentMicros;
+
+  // this is for preventing any cases of dividing by zero, which can crash code
+  if (delta_t <= 0.0001f || delta_t > 0.1f) {
+    delta_t = 0.01f;
+  }
   // in[0]: Linear acceleration magnitude
   in[0] = mag(live_ax, live_ay, live_az);
   // in[1]: Magnitude of angular velocity
@@ -110,31 +113,28 @@ void read_sensor(float *in) {
   float alphaz = dwz / delta_t;
   in[2] = mag(alphax, alphay, alphaz);
 
-  // in[3]: Linear position via double integration
-  // Step 1: update orientation angle by integrating angular vel of Handle IMU
-  // dwx+ changes the y angle and z angle
-  dwx = live_ghx - prev_ghx;
-  dwy = live_ghy - prev_ghy;
-  dwz = live_ghz - prev_ghz;
-  
-  theta_x += dwy * delta_t;
-  theta_y += dwx * delta_t;
-  theta_z += (dwx + dwy) * delta_t;
-  // Step 2: cancel out vertical components of gravity from the g-force measure
-  // Note this requires w to be in radians/s
-  offset_ax = live_ax - g*cos(theta_x);
-  offset_ay = live_ax - g*cos(theta_y);
-  offset_az = live_ax - g*cos(theta_z);
-  // Step 3: doubly integrate acceleration to get position.
-  vx += delta_t * offset_ax; 
-  vy += delta_t * offset_ay;
-  vz += delta_t * offset_az;
+  // in[3]: HANDLE Linear position via double integration
+  //velocity = accel*dt (dt in seconds)
+  //position = 0.5*accel*dt^2
+  float ax = live_ax;
+  float ay = live_ay;
+  float az = live_az;
+
+  // using a lower threshold of 0.15 to help avoid jitters
+  if (fabs(ax) < 0.15f) ax = 0.0f;
+  if (fabs(ay) < 0.15f) ay = 0.0f;
+  if (fabs(az) < 0.15f) az = 0.0f;
+
+  // using 0.95 for a dampening effect to trim of 5% of noise
+  vx = (vx + ax * delta_t) * 0.95f;
+  vy = (vy + ay * delta_t) * 0.95f;
+  vz = (vz + az * delta_t) * 0.95f;
+
   px += vx * delta_t;
   py += vy * delta_t;
   pz += vz * delta_t;
-// gyroscope has to be facing flat.
-  in[3] = py;
-  prevMillis = currentMillis;
+  in[3] = pz;
+
   prev_gx = live_gx;
   prev_gy = live_gy;
   prev_gz = live_gz;
@@ -198,7 +198,7 @@ void setup() {
     // Serial.println("No saved model found. Entering TEACH MODE.");
   }
   
-  prevMillis = millis();
+  prevMicros = micros();
 }
 
 void loop() {
@@ -209,14 +209,11 @@ void loop() {
   float in[INPUTS];
   read_sensor(in);
 
-  // String all_names[] = {"ax", "ay", "az", "thetax", "thetay", "thetaz", "offset_ax", "offset_ay", "offset_az"};
-  // float all_val[] = {live_ax, live_ay, live_az, theta_x, theta_y, theta_z, offset_ax, offset_ay, offset_az};
-  // plot(all_val, all_names, 9);
-  // String w_names[] = {"x", "y", "z"};
+  String w_names[] = {"x", "y", "z"};
   // float w_val[] = {live_gx, live_gy, live_gz};
   // plot(w_val, w_names, 3);
-  // String in_names[] = {"handle-acc", "end-w", "end-alpha", "handle-z"};
-  // plot(in, in_names, 4);
+  String in_names[] = {"handle-acc", "end-w", "end-alpha", "handle-z"};
+  plot(in, in_names, 4);
 
   // Training Iris
   float out[OUTPUTS];
