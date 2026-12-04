@@ -1,5 +1,7 @@
 //CDC On boot : Enabled
 //PSRAM : OPI PSRAM
+//Flash Size : 8MB (64Mb)
+//Partition Scheme : 8M with spiffs (3MB APP/1.5 SPIFFS)
 
 #include <Wire.h>
 #include "ST77922.h"
@@ -371,8 +373,7 @@ static int32_t arpPattern = 0;
 //Starting note. If it's a SLIDER whose values are MIDI note numbers, leave the offset at 0.
 //If it's a DROPDOWN (or roller) listing one note per semitone, set the offset to the MIDI number
 //of its FIRST option, e.g. 36 if the list starts at C2. Then note = position + offset.
-#define STARTING_NOTE_OFFSET 0
-static int32_t startingNoteRaw = 60 - STARTING_NOTE_OFFSET;   //starts on C4
+static int32_t startingNote = 60;   //starts on C4
 
 //Relative pitch: symmetrical slider, -240 to 240 in EEZ -> -24.0 to +24.0 semitones
 #define RELATIVE_PITCH_SCALE 10.0f
@@ -404,20 +405,16 @@ float noteToHz(float note) {
   return 440.0f * powf(2.0f, (note - 69.0f) / 12.0f);
 }
 
-int startingNote() {
-  return startingNoteRaw + STARTING_NOTE_OFFSET;
-}
-
 //Starting note + relative pitch, as a MIDI note with decimals (used as-is in Continuous mode)
 float targetNote() {
-  float n = startingNote() + relativePitch / RELATIVE_PITCH_SCALE;
+  float n = startingNote + relativePitch / RELATIVE_PITCH_SCALE;
   return constrain(n, (float)NOTE_LOWEST, (float)NOTE_HIGHEST);
 }
 
 //The scale note closest to `note`. The starting note is the scale's root (its "home" note).
 int nearestScaleNote(float note) {
   const Scale &sc = SCALES[scaleSel];
-  int root = startingNote();
+  int root = startingNote;
   int best = root;
   float bestDist = 1e9f;
   for (int oct = -6; oct <= 6; oct++) {
@@ -432,7 +429,7 @@ int nearestScaleNote(float note) {
 
 //The actual note an arp range knob points at: starting note + its offset, kept between C1 and C8
 int arpRangeNote(int32_t offset) {
-  return constrain(startingNote() + (int)offset, NOTE_LOWEST, NOTE_HIGHEST);
+  return constrain(startingNote + (int)offset, NOTE_LOWEST, NOTE_HIGHEST);
 }
 
 static char relPitchBuf[16], arpMinBuf[8], arpMaxBuf[8];
@@ -584,7 +581,7 @@ static int arpWalk = 0;
 
 bool inScale(int note) {
   const Scale &sc = SCALES[scaleSel]; //&sc makes a reference to SCALES[scaleSel] rather than a copy of it
-  int degree = ((note - startingNote()) % 12 + 12) % 12; //finds the note's position within its octave
+  int degree = ((note - startingNote) % 12 + 12) % 12; //finds the note's position within its octave
   for (int k = 0; k < sc.count; k++) { //sc.count is the number of notes in the scale
     if (sc.steps[k] == degree) { //checks each scale degree and returns true if the given note is in the scale
       return true;
@@ -607,7 +604,7 @@ void buildArpNotes() {
 int nextArpNote() {
   buildArpNotes();
   if (arpCount == 0) {
-    return startingNote();
+    return startingNote;
   }
   int n = arpCount;
   int idx; //index
@@ -680,7 +677,6 @@ static const NavItem NAV_ITEMS[] = {
 static constexpr int NAV_COUNT = sizeof(NAV_ITEMS) / sizeof(NAV_ITEMS[0]);
 
 #define NAV_HEIGHT       30   // pixels; keep the bottom 30 px of every EEZ page empty
-#define NAV_HIDE_ON_PAGE 0    // 0 = shown on every page, or a SCREEN_ID_... to hide it on that page
 
 static lv_obj_t *navBar = nullptr;
 static lv_obj_t *navBtns[NAV_COUNT];
@@ -692,8 +688,6 @@ void navUpdate(enum ScreensEnum id) {
     if (NAV_ITEMS[i].page == id) lv_obj_add_state(navBtns[i], LV_STATE_CHECKED);
     else                         lv_obj_clear_state(navBtns[i], LV_STATE_CHECKED);
   }
-  if (id == NAV_HIDE_ON_PAGE) lv_obj_add_flag(navBar, LV_OBJ_FLAG_HIDDEN);
-  else                        lv_obj_clear_flag(navBar, LV_OBJ_FLAG_HIDDEN);
 }
 
 void hookDropdowns();                 // defined in the DROPDOWNS section below
@@ -752,8 +746,8 @@ void navCreate() {
 
 #define VOLUME_START   0    // volume at power-on, 0-100
 #define VOLUME_PANEL_W 52    // pixels; keep the right 56 px of every EEZ page empty
-#define AMY_VOLUME_MAX 2.0f // AMY volume at the top of the slider (AMY's default is 1.0, max about 10)
-#define CODEC_VOLUME   75   // fixed codec output level, 0-100
+#define AMY_VOLUME_MAX 4.0f // AMY volume at the top of the slider (AMY's default is 1.0, max about 10)
+#define CODEC_VOLUME   90   // fixed codec output level, 0-100
 
 bool codecReady = false;     // set in setup() once the codec answers
 bool amyReady   = false;     // set in setup() once AMY has started
@@ -985,7 +979,7 @@ void snapshotTo(int i) {
   Preset &p = presets[i];
   for (int k = 0; k < NUM_PARAMS; k++) p.values[k] = params[k].value;
   for (int k = 0; k < 3; k++) { p.ratio[k] = ratioSel[k]; p.filterTypes[k] = filterType[k]; p.pitchOffsets[k] = pitchOffsetSel[k]; }
-  p.perfMode = performanceMode;  p.scale = scaleSel;     p.startNote = startingNoteRaw;
+  p.perfMode = performanceMode;  p.scale = scaleSel;     p.startNote = startingNote;
   p.relPitch = relativePitch;    p.arpMin = arpRangeMin; p.arpMax = arpRangeMax;
   p.arpPat   = arpPattern;     p.arpSpeed = arpSpeedBpm;
 }
@@ -996,7 +990,7 @@ void applyPreset(int i) {
   const Preset &p = presets[i];
   for (int k = 0; k < NUM_PARAMS; k++) params[k].value = p.values[k];
   for (int k = 0; k < 3; k++) { ratioSel[k] = p.ratio[k]; filterType[k] = p.filterTypes[k]; pitchOffsetSel[k] = constrain(p.pitchOffsets[k], 0, NUM_PITCH_OFFSETS - 1); }
-  performanceMode = p.perfMode;  scaleSel = p.scale;     startingNoteRaw = p.startNote;
+  performanceMode = p.perfMode;  scaleSel = p.scale;     startingNote = p.startNote;
   relativePitch   = p.relPitch;  arpRangeMin = p.arpMin; arpRangeMax = p.arpMax;
   arpPattern      = p.arpPat;    arpSpeedBpm = constrain(p.arpSpeed, ARP_SPEED_MIN, ARP_SPEED_MAX);
   sendAllParams();
@@ -1336,12 +1330,12 @@ extern "C" {
   }
 
   // Pitch page: starting note and relative pitch
-  int32_t get_var_starting_note() { return startingNoteRaw; }
-  void set_var_starting_note(int32_t v) { startingNoteRaw = v; }
+  int32_t get_var_starting_note() { return startingNote; }
+  void set_var_starting_note(int32_t v) { startingNote = v; }
   //Starting note label: the starting note's name and octave, e.g. "C4"
   const char *get_var_starting_note_value() {
     static char buf[8];
-    noteName(startingNote(), buf, sizeof buf);
+    noteName(startingNote, buf, sizeof buf);
     return buf;
   }
   int32_t get_var_relative_pitch() { return relativePitch; }
@@ -1462,7 +1456,7 @@ static const Learned LEARNED[] = {
   { P_B_FEEDBACK,        nullptr, 0,   100 },
   { P_C_FEEDBACK,        nullptr, 0,   100 },
   { P_GLOBAL_CUTOFF,     nullptr, 0,   1000 },
-  { P_GLOBAL_RESONANCE,  nullptr, 0,   100 },
+  { P_GLOBAL_RESONANCE,  nullptr, 5,   100 },
   { P_FE_AMOUNT,         nullptr, 0,   100 },
   { P_FE_DECAY,          nullptr, 10,  2000 },
   { P_VIBRATO_DEPTH,     nullptr, 0,   100 },
@@ -1691,8 +1685,6 @@ void irisDeletePresetFile(int removed, int countBefore) {
 // ============================================================================
 // Update synth state:
 // ============================================================================       
-bool synthPlaying = false;
-
 void updateSynthSound(int note) {
   currentNote = note;
   updateFilterCutoffs();
@@ -1700,12 +1692,11 @@ void updateSynthSound(int note) {
   snprintf(msg, sizeof(msg), "v0n%dl1", note);  amy_add_message(msg);
   snprintf(msg, sizeof(msg), "v3n%dl1", note);  amy_add_message(msg);
   snprintf(msg, sizeof(msg), "v6n%dl1", note);  amy_add_message(msg);
-  synthPlaying = true;
 }
 
 void setup() {
   Serial.begin(115200);
-  Serial.setTxTimeoutMs(0); //Makes it so the computer never waits to read Serial output
+  Serial.setTimeout(0); //Makes it so the computer never waits to read Serial output
   delay(1000);
 
   pinMode(LCD_BL_PIN, OUTPUT);
