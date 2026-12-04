@@ -741,7 +741,6 @@ FX page value labels: `EEZ_LABEL(vibrato_depth_value, P_VIBRATO_DEPTH)` ... `EEZ
 
 ## Other Scripts
 
-#### IrisInstrument
 `FeatherMotion.h`: Receives the Feather's IMU packets over ESP-NOW, keeps only the newest one, and turns it into smoothed tilt and activity. `fresh()` reports whether data is still arriving
 
 `IrisMotionInputs.h`: Scales iris's inputs to the range covered by the recorded poses
