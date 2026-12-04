@@ -753,7 +753,7 @@ void navCreate() {
 #define VOLUME_START   0    // volume at power-on, 0-100
 #define VOLUME_PANEL_W 52    // pixels; keep the right 56 px of every EEZ page empty
 #define AMY_VOLUME_MAX 2.0f // AMY volume at the top of the slider (AMY's default is 1.0, max about 10)
-#define CODEC_VOLUME   75   // fixed codec output level, 0-100
+#define CODEC_VOLUME   90   // fixed codec output level, 0-100
 
 bool codecReady = false;     // set in setup() once the codec answers
 bool amyReady   = false;     // set in setup() once AMY has started
