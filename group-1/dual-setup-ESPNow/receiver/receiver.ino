@@ -3,6 +3,7 @@
 #include <Preferences.h>
 #include "iris.h"
 #include <String>
+#include <Arduino.h>
 
 // Board: Adafruit ESP32-S3 NO PSRAM
 // MAPPING
@@ -18,6 +19,7 @@
 #define OUTPUTS 4        // numbers iris controls
 #define POSES   3        // rows you will teach
 #define SAVE    0        // BOOT button on the display board
+const float g = 9.80665; // acceleration due to gravity
 
 /* TARGET POSES: */
 float sounds[][4] = {
@@ -38,32 +40,41 @@ unsigned char saved[2048]; // Buffer to store the model in flash memory
 unsigned char memory[IRIS_ARENA(INPUTS, 12, OUTPUTS, POSES)];
 iris *k;
 
-/* GLOBALS FOR TEAMMATE'S CALCULUS MATH */
-unsigned long prevMillis = 0;
+/* GLOBALS FOR CALCULUS MATH */
+unsigned long prevMicros = 0;
 float prev_gx = 0, prev_gy = 0, prev_gz = 0;
+float prev_ghx = 0, prev_ghy = 0, prev_ghz = 0; // Gyroscope data from Handle IMU
 float vx = 0, vy = 0, vz = 0; 
 float px = 0, py = 0, pz = 0; 
+// Velocity (m/s) and Position (meters) from position.ino example for adafruit
+float xVel = 0, yVel = 0, zVel = 0;
+float xPos = 0, yPos = 0, zPos = 0;
 
 // State tracker to prevent flooding the Serial Monitor with text
 int last_taught = -1;
 
 // The incoming data packet structure (MUST exactly match the sender)
 typedef struct struct_message {
-  float ax; float ay; float az;
-  float gx; float gy; float gz;
+  float ax; float ay; float az; // accel from handle (compass)
+  float gx; float gy; float gz; // gyro from the end (lsm6dsox)
+  float ox; float oy; float oz; // orientation from handle (compass)
 } struct_message;
 struct_message incomingData;
 
 // Global flags and variables to safely transfer ESP-NOW data to the main loop
 volatile bool newData = false;
 float live_ax = 0, live_ay = 0, live_az = 0; // linear acceleration of the handle gyroscope
+float live_ox = 0, live_oy = 0, live_oz = 0;
 float live_gx = 0, live_gy = 0, live_gz = 0; // angular velocity of end gyroscope
 
 // ESP-NOW Callback
 void OnDataRecv(const esp_now_recv_info_t *esp_now_info, const uint8_t *incoming, int len) {
   memcpy(&incomingData, incoming, sizeof(incomingData));
   live_ax = incomingData.ax; live_ay = incomingData.ay; live_az = incomingData.az;
+  live_ghx = incomingData.ghx; live_ghy = incomingData.ghy; live_ghz = incomingData.ghz;
   live_gx = incomingData.gx; live_gy = incomingData.gy; live_gz = incomingData.gz;
+  live_ox = incomingData.ox; live_oy = incomingData.oy; live_oz = incomingData.oz;
+
   newData = true;
 }
 
@@ -81,8 +92,14 @@ void read_sensor(float *in) {
   // Using and angular velocity of end gyroscope from Feather ESPNOW
   // in: array to write to.
   // Fill in with the physical parameter values.
-  unsigned long currentMillis = millis();
-  float delta_t = (currentMillis - prevMillis) / 1000.0;
+  unsigned long currentMicros = micros();
+  float delta_t = (currentMicros - prevMicros) / 1000000.0f;
+  prevMicros = currentMicros;
+
+  // this is for preventing any cases of dividing by zero, which can crash code
+  if (delta_t <= 0.0001f || delta_t > 0.1f) {
+    delta_t = 0.01f;
+  }
   // in[0]: Linear acceleration magnitude
   in[0] = mag(live_ax, live_ay, live_az);
   // in[1]: Magnitude of angular velocity
@@ -96,12 +113,28 @@ void read_sensor(float *in) {
   float alphaz = dwz / delta_t;
   in[2] = mag(alphax, alphay, alphaz);
 
-  // in[3]: Linear position via double integration
-  vx += delta_t * live_ax; vy += delta_t * live_ay; vz += delta_t * live_az;
-  px += vx * delta_t; py += vy * delta_t; pz += vz * delta_t;
-// gyroscope has to be facing flat.
+  // in[3]: HANDLE Linear position via double integration
+  //velocity = accel*dt (dt in seconds)
+  //position = 0.5*accel*dt^2
+  float ax = live_ax;
+  float ay = live_ay;
+  float az = live_az;
+
+  // using a lower threshold of 0.15 to help avoid jitters
+  if (fabs(ax) < 0.15f) ax = 0.0f;
+  if (fabs(ay) < 0.15f) ay = 0.0f;
+  if (fabs(az) < 0.15f) az = 0.0f;
+
+  // using 0.95 for a dampening effect to trim of 5% of noise
+  vx = (vx + ax * delta_t) * 0.95f;
+  vy = (vy + ay * delta_t) * 0.95f;
+  vz = (vz + az * delta_t) * 0.95f;
+
+  px += vx * delta_t;
+  py += vy * delta_t;
+  pz += vz * delta_t;
   in[3] = pz;
-  prevMillis = currentMillis;
+
   prev_gx = live_gx;
   prev_gy = live_gy;
   prev_gz = live_gz;
@@ -115,12 +148,11 @@ void send_scaled(const float *out) {
   float bandwidth = scale_val(out[2], 0, 80);
   float pitch     = scale_val(out[3], 12, 108);
 
-  // Serial.print(duration);  Serial.print(' ');
-  // Serial.print(density);   Serial.print(' ');
-  // Serial.print(bandwidth); Serial.print(' ');
-  // Serial.println(pitch);
-  // Serial.print(test_var); // linear accel magnitude
-  // Serial.println();
+  Serial.print(duration);  Serial.print(' ');
+  Serial.print(density);   Serial.print(' ');
+  Serial.print(bandwidth); Serial.print(' ');
+  Serial.println(pitch);
+  Serial.println();
 }
 
 void plot(float *vars, String names[], int size) {
@@ -136,15 +168,6 @@ void plot(float *vars, String names[], int size) {
     Serial.print(",");
   }
   Serial.println();
-
-  // Serial.print("handle-acc:");
-  // Serial.print(in[0]);
-  // Serial.print(",end-w:");
-  // Serial.print(in[1]);
-  // Serial.print(",end-alpha:");
-  // Serial.print(in[2]);
-  // Serial.print(",handle-z:");
-  // Serial.print(in[3]);
 }
 
 // Need an SD card to save the state. Should training be part of the loop?
@@ -175,7 +198,7 @@ void setup() {
     // Serial.println("No saved model found. Entering TEACH MODE.");
   }
   
-  prevMillis = millis();
+  prevMicros = micros();
 }
 
 void loop() {
@@ -187,10 +210,10 @@ void loop() {
   read_sensor(in);
 
   String w_names[] = {"x", "y", "z"};
-  float w_val[] = {live_gx, live_gy, live_gz};
-  plot(w_val, w_names, 3);
-  // String in_names[] = {"handle-acc", "end-w", "end-alpha", "handle-z"};
-  // plot(in, in_names, 4);
+  // float w_val[] = {live_gx, live_gy, live_gz};
+  // plot(w_val, w_names, 3);
+  String in_names[] = {"handle-acc", "end-w", "end-alpha", "handle-z"};
+  plot(in, in_names, 4);
 
   // Training Iris
   float out[OUTPUTS];
