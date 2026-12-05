@@ -2,8 +2,10 @@
 
 Downloaded on 2026-11-20 from
 [group-2/GutterBallUI3.5/src/ui](https://github.com/cmtl-ml-instruments/instruments/tree/main/group-2/GutterBallUI3.5/src/ui).
-These generated C and header files are unchanged. Runtime additions, including
-the missing BPM control, live in `TeammateIrisInstrument.ino`.
+These generated C and header files are unchanged, except that the global cutoff
+slider's range in `screens.c` was changed to 0 to 1000. Runtime additions, including
+the missing BPM control, live in `IrisInstrument.ino`. (The GutterBallUI3.5 folder
+has since been removed from the repository; this link points to its old location.)
 
 Git blob IDs identify the exact versions used:
 

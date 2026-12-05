@@ -1,7 +1,4 @@
-# Gutter Ball v1.0
-An ESP32 FM synthesizer built on the AMY Synth library that utilizes ML to map poses measured using a gyroscope and accelerometer to synth parameters using the IRIS library.
-
-## IrisInstrument
+# IrisInstrument
 
 #### *Libraries*
 Library | Purpose |
@@ -158,7 +155,7 @@ Library | Purpose |
 
 `#define EEZ_FILTER_TYPE(name, pair)`: When called, it creates a getter and setter function for the given osc pair's filter type (as outlined by the EEZ generated `vars.h` file). This is how we connect the EEZ dropdown menus to the filter type variables
 
-##### FX:
+#### FX:
 *Constants and Variables*
 
 `#define ECHO_DELAY_MS 300`: The fixed echo delay time
@@ -739,7 +736,7 @@ FX page value labels: `EEZ_LABEL(vibrato_depth_value, P_VIBRATO_DEPTH)` ... `EEZ
 
 ---
 
-## Other Scripts
+#### Other Scripts/Libraries IrisInstrument.ino Depends On
 
 `FeatherMotion.h`: Receives the Feather's IMU packets over ESP-NOW, keeps only the newest one, and turns it into smoothed tilt and activity. `fresh()` reports whether data is still arriving
 

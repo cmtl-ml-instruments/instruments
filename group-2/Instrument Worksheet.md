@@ -1,7 +1,5 @@
 # Instrument worksheet
 
-Copy this into your group's folder and fill it in together.
-
 Every question here is about a person holding the thing. None of them are about
 sensors, libraries, or what's left to debug.
 
@@ -20,6 +18,8 @@ The Gutter Ball
 One sentence. All three of your names underneath it.
 
 A handheld movement based synth shaped as a bowling ball that utilizes machine learning to map gestures to synth parameters.
+
+Aidan, Connor and Mohan.
 
 ## 3. Picking it up
 
@@ -61,7 +61,7 @@ In the club, maybe like making movie soundtracks, in the bedroom, the alley, for
 *Name a specific one — a keyboard, a phone, a guitar pedal, a MIDI controller, a
 knob, SenSynth, anything.*
 
-> Outs not only allows the user to interact with multiple synth parameters at once that wouldn't otherwise be possible twisting knobs, but it also allows them to define how their gestures impact those parameters.
+> Ours not only allows the user to interact with multiple synth parameters at once that wouldn't otherwise be possible twisting knobs, but it also allows them to define how their gestures impact those parameters.
 
 ## 7. Where iris fits
 
@@ -87,16 +87,6 @@ Work backwards from the 13th.
 | Oct 16 | Split up the code between the two components of the synth, figure out how to do basic ML mapping with AMY and iris | We struggle to connect the two components, we are having trouble getting it to work |
 | Oct 23 | Physical prototype of each component, start considering what the UI should look like | The parts don't fit together, still struggling with ML integration |
 | Oct 30 | Have a rough finalization of every component so that we can start working through the kinks and improving user experience | If the instrument feels unintuitive to use |
-| Nov 6 |  | |
-| **Nov 13** | **a stranger can pick it up and play it** | |
+| Nov 6 | If there are parts of the instrument that felt unintuitive, we will have reworked the UI, the 3d print, the sensor weighting, etc. | If it still feels unintuitive to play |
+| **Nov 13** | **A stranger can pick it up and play it** | They don't find the instrument intuitive |
 
-## 9. Who does what
-
-Every person, every week, something specific — code, soldering, CAD, enclosure,
-sound design, testing, writing.
-
-| Person | Credit hours | What they own | This week | Next week |
-|---|---|---|---|---|
-| | | | | |
-| | | | | |
-| | | | | |
