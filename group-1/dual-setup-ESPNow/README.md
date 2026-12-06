@@ -14,3 +14,7 @@ Connector Script Debugging
 - If you get the error that serial connection failed, hold BOOT 3 seconds then, while holding, press RESET.
 	- If make sure the green light is still on. If not, disconnect and reconnect USB.
 - Max toggle should be off while uploading. Turn it on after. 
+
+
+Compass documentation: https://7semi.com/content/datasheets/7Semi%20ES-12149_BNO055_1.0.pdf
+
