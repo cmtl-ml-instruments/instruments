@@ -172,7 +172,7 @@ How Grain Duration, Density, and Bandwidth, Affect the Sound
   - ~~Add another platform close to handle for microcontroller to sit so it doesn't have to be on the handle~~
   - ESP32 Feather will need a power source to function, will need to have a powersouce at the base of the instrument as to not offset weight
   - Inclusion of a location for a battery pack to power the ESP32 Feather, most likely near the gyroscope that will be placed at the base of the instrument.
-  - \
+  - Inclusion of BNO055, absolute orientation - 7SEMI - https://www.amazon.com/dp/B0FBW8HZXT?
 
 ## 9. The timeline
 
