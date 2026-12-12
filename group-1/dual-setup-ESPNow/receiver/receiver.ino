@@ -19,7 +19,18 @@
 #define OUTPUTS 4        // numbers iris controls
 #define POSES   3        // rows you will teach
 #define SAVE    0        // BOOT button on the display board
-const float g = 9.80665; // acceleration due to gravity
+
+double xPos = 0, yPos = 0, zPos=0;
+uint16_t BNO055_SAMPLERATE_DELAY_MS = 10; //how often to read data from the board **************
+uint16_t PRINT_DELAY_MS = 20; // how often to print the data
+uint16_t printCount = 0; //counter to avoid printing every 10MS sample
+
+//velocity = accel*dt (dt in seconds)
+//position = 0.5*accel*dt^2
+double ACCEL_VEL_TRANSITION =  (double)(BNO055_SAMPLERATE_DELAY_MS) / 1000.0;
+double ACCEL_POS_TRANSITION = 0.5 * ACCEL_VEL_TRANSITION * ACCEL_VEL_TRANSITION;
+double DEG_2_RAD = 0.01745329251; //trig functions require radians, BNO055 outputs degrees
+
 
 /* TARGET POSES: */
 float sounds[][4] = {
@@ -41,14 +52,11 @@ unsigned char memory[IRIS_ARENA(INPUTS, 12, OUTPUTS, POSES)];
 iris *k;
 
 /* GLOBALS FOR CALCULUS MATH */
-unsigned long prevMicros = 0;
 float prev_gx = 0, prev_gy = 0, prev_gz = 0;
 float prev_ghx = 0, prev_ghy = 0, prev_ghz = 0; // Gyroscope data from Handle IMU
-float vx = 0, vy = 0, vz = 0; 
-float px = 0, py = 0, pz = 0; 
-// Velocity (m/s) and Position (meters) from position.ino example for adafruit
-float xVel = 0, yVel = 0, zVel = 0;
-float xPos = 0, yPos = 0, zPos = 0;
+// float vx = 0, vy = 0, vz = 0; 
+// float px = 0, py = 0, pz = 0; 
+
 
 // State tracker to prevent flooding the Serial Monitor with text
 int last_taught = -1;
@@ -70,8 +78,8 @@ float live_gx = 0, live_gy = 0, live_gz = 0; // angular velocity of end gyroscop
 // ESP-NOW Callback
 void OnDataRecv(const esp_now_recv_info_t *esp_now_info, const uint8_t *incoming, int len) {
   memcpy(&incomingData, incoming, sizeof(incomingData));
-  live_ax = incomingData.ax; live_ay = incomingData.ay; live_az = incomingData.az;
-  live_ghx = incomingData.ghx; live_ghy = incomingData.ghy; live_ghz = incomingData.ghz;
+  live_ax = incomingData.ax; live_ay = incomingData.ay; live_az = incomingData.az; // LINEAR acceleration thanks to sensor fusion.
+  // live_ghx = incomingData.ghx; live_ghy = incomingData.ghy; live_ghz = incomingData.ghz;
   live_gx = incomingData.gx; live_gy = incomingData.gy; live_gz = incomingData.gz;
   live_ox = incomingData.ox; live_oy = incomingData.oy; live_oz = incomingData.oz;
 
@@ -89,17 +97,9 @@ float mag(float x, float y, float z) {
 
 
 void read_sensor(float *in) {
-  // Using and angular velocity of end gyroscope from Feather ESPNOW
-  // in: array to write to.
-  // Fill in with the physical parameter values.
-  unsigned long currentMicros = micros();
-  float delta_t = (currentMicros - prevMicros) / 1000000.0f;
-  prevMicros = currentMicros;
 
-  // this is for preventing any cases of dividing by zero, which can crash code
-  if (delta_t <= 0.0001f || delta_t > 0.1f) {
-    delta_t = 0.01f;
-  }
+  // Using and angular velocity of end gyroscope from Feather ESPNOW
+  // in: array to write to. // Fill in with the physical parameter values.
   // in[0]: Linear acceleration magnitude
   in[0] = mag(live_ax, live_ay, live_az);
   // in[1]: Magnitude of angular velocity
@@ -108,10 +108,13 @@ void read_sensor(float *in) {
   float dwx = live_gx - prev_gx;
   float dwy = live_gy - prev_gy;
   float dwz = live_gz - prev_gz;
-  float alphax = dwx / delta_t;
-  float alphay = dwy / delta_t;
-  float alphaz = dwz / delta_t;
+  float alphax = dwx / ACCEL_VEL_TRANSITION;
+  float alphay = dwy / ACCEL_VEL_TRANSITION;
+  float alphaz = dwz / ACCEL_VEL_TRANSITION;
   in[2] = mag(alphax, alphay, alphaz);
+  prev_gx = live_gx;
+  prev_gy = live_gy;
+  prev_gz = live_gz;
 
   // in[3]: HANDLE Linear position via double integration
   //velocity = accel*dt (dt in seconds)
@@ -121,23 +124,17 @@ void read_sensor(float *in) {
   float az = live_az;
 
   // using a lower threshold of 0.15 to help avoid jitters
-  if (fabs(ax) < 0.15f) ax = 0.0f;
-  if (fabs(ay) < 0.15f) ay = 0.0f;
-  if (fabs(az) < 0.15f) az = 0.0f;
+  if (fabs(ax) < 15.0f) ax = 0.0f;
+  if (fabs(ay) < 15.0f) ay = 0.0f;
+  if (fabs(az) < 15.0f) az = 0.0f;
+  // float vals[] = {ax, ay, az};
+  // String names[] = {"ax", "ay", "az"};
+  // plot(vals, names, 3);
 
-  // using 0.95 for a dampening effect to trim of 5% of noise
-  vx = (vx + ax * delta_t) * 0.95f;
-  vy = (vy + ay * delta_t) * 0.95f;
-  vz = (vz + az * delta_t) * 0.95f;
-
-  px += vx * delta_t;
-  py += vy * delta_t;
-  pz += vz * delta_t;
-  in[3] = pz;
-
-  prev_gx = live_gx;
-  prev_gy = live_gy;
-  prev_gz = live_gz;
+  xPos = xPos + ACCEL_POS_TRANSITION * ax;
+  yPos = yPos + ACCEL_POS_TRANSITION * ay;
+  zPos = zPos + ACCEL_POS_TRANSITION * az;
+  in[3] = zPos;
 }
 
 void send_scaled(const float *out) {
@@ -197,78 +194,98 @@ void setup() {
   } else {
     // Serial.println("No saved model found. Entering TEACH MODE.");
   }
-  
-  prevMicros = micros();
 }
 
 void loop() {
+  unsigned long tStart = micros();
   if (!newData) {
       return;
   }
   newData = false; 
+  
+
   float in[INPUTS];
   read_sensor(in);
 
-  String w_names[] = {"x", "y", "z"};
-  // float w_val[] = {live_gx, live_gy, live_gz};
-  // plot(w_val, w_names, 3);
-  String in_names[] = {"handle-acc", "end-w", "end-alpha", "handle-z"};
-  plot(in, in_names, 4);
+
+
+ if (printCount * BNO055_SAMPLERATE_DELAY_MS >= PRINT_DELAY_MS) {
+    // all printing here
+    // String names[] = {"handle-acc", "end-w", "end-alpha", "handle-z"};
+    // plot(in, names, 4);
+
+    // float vals[] = {live_ax, live_ay, live_az};
+    // String names[] = {"ax", "ay", "az"};
+    // plot(vals, names, 3);
 
   // Training Iris
-  float out[OUTPUTS];
-  int taught = iris_count(k);                    
-   // TEACH MODE
-  if (taught < POSES) {
-    
-    // Print instructions only once per pose
-    if (taught != last_taught) {
-      // Serial.println();
-      // Serial.print("--- READY FOR POSE ");
-      // Serial.print(taught + 1);
-      // Serial.println(" ---");
-      // Serial.println("Perform the physical gesture, then press BOOT to record...");
-      last_taught = taught;
-    }
-    
-    send_scaled(sounds[taught]);                 
-    
-    // Press BOOT button on the Display Board to save the pose
-    if (digitalRead(SAVE) == LOW) {     
-      // Serial.print(">> RECORDING POSE ");
-      // Serial.print(taught + 1);
-      // Serial.println("...");
-                    
-      iris_record(k, in, sounds[taught]);        
-      while (digitalRead(SAVE) == LOW) delay(10); // Wait until you let go
-      
-      // Serial.println(">> Pose saved!");
+  // map_with_iris(in) late
 
-      if (taught + 1 == POSES) {                 
-        // Serial.println(">> All poses recorded! TRAINING NEURAL NETWORK...");
-        iris_train(k);                           
-        size_t size = iris_save(k, saved, sizeof saved);
-        flash.putBytes("model", saved, size);    
-        // Serial.println(">> Training complete & saved to flash! ENTERING PLAY MODE.");
+
+
+    printCount = 0;
+  }
+  else {
+    printCount = printCount + 1;
+  }
+  while ((micros() - tStart) < (BNO055_SAMPLERATE_DELAY_MS * 1000))
+  {
+    //poll until the next sample is ready
+    float out[OUTPUTS];
+    int taught = iris_count(k);                    
+    // TEACH MODE
+    if (taught < POSES) {
+      
+      // Print instructions only once per pose
+      if (taught != last_taught) {
+        // Serial.println();
+        // Serial.print("--- READY FOR POSE ");
+        // Serial.print(taught + 1);
+        // Serial.println(" ---");
+        // Serial.println("Perform the physical gesture, then press BOOT to record...");
+        last_taught = taught;
       }
-    }
-  } else {                                       // PLAY MODE
-    iris_predict(k, in, out);                    
-    send_scaled(out);
-    
-    if (digitalRead(SAVE) == LOW) {              // FORGET MODE
-      // Serial.println("\n>> Hold BOOT for 3 seconds to FORGET model...");
-      delay(3000);
-      if (digitalRead(SAVE) == LOW) {            
-        // Serial.println(">> ERASING MODEL...");
-        iris_clear(k);
-        flash.clear();
-        last_taught = -1; // Reset tracker so it prints instructions again
-        // Serial.println(">> Model erased. Rebooting into TEACH MODE.");
-        while (digitalRead(SAVE) == LOW) delay(10);
-      } else {
-        // Serial.println(">> Erase canceled.");
+      // out = sounds[taught];
+      send_scaled(sounds[taught]);                 
+      
+      // Press BOOT button on the Display Board to save the pose
+      if (digitalRead(SAVE) == LOW) {     
+        // Serial.print(">> RECORDING POSE ");
+        // Serial.print(taught + 1);
+        // Serial.println("...");
+                      
+        iris_record(k, in, sounds[taught]);        
+        while (digitalRead(SAVE) == LOW) delay(10); // Wait until you let go
+        
+        // Serial.println(">> Pose saved!");
+
+        if (taught + 1 == POSES) {                 
+          // Serial.println(">> All poses recorded! TRAINING NEURAL NETWORK...");
+          iris_train(k);                           
+          size_t size = iris_save(k, saved, sizeof saved);
+          flash.putBytes("model", saved, size);    
+          // Serial.println(">> Training complete & saved to flash! ENTERING PLAY MODE.");
+        }
+      }
+    } else {                                       // PLAY MODE
+      iris_predict(k, in, out);                    
+      send_scaled(out);
+      
+      if (digitalRead(SAVE) == LOW) {              // FORGET MODE
+        // Serial.println("\n>> Hold BOOT for 3 seconds to FORGET model...");
+        delay(3000);
+        if (digitalRead(SAVE) == LOW) {            
+          // Serial.println(">> ERASING MODEL...");
+          iris_clear(k);
+          flash.clear();
+          last_taught = -1; // Reset tracker so it prints instructions again
+          // Serial.println(">> Model erased. Rebooting into TEACH MODE.");
+          while (digitalRead(SAVE) == LOW) delay(10);
+        } else {
+          // Serial.println(">> Erase canceled.");
+        }
       }
     }
   }
+
 }
