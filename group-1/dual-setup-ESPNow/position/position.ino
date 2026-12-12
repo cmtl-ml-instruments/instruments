@@ -11,6 +11,7 @@ uint16_t printCount = 0; //counter to avoid printing every 10MS sample
 double ACCEL_VEL_TRANSITION =  (double)(BNO055_SAMPLERATE_DELAY_MS) / 1000.0;
 double ACCEL_POS_TRANSITION = 0.5 * ACCEL_VEL_TRANSITION * ACCEL_VEL_TRANSITION;
 double DEG_2_RAD = 0.01745329251; //trig functions require radians, BNO055 outputs degrees
+double GRAVITY_ACCEL = 980.6;
 
 // Check I2C device address and correct line below (by default address is 0x29 or 0x28)
 //                                   id, address
@@ -54,26 +55,46 @@ void setup(void)
   Serial.println(F("Ready!\n"));
 }
 
+void plot(float *vars, String names[], int size) {
+  // print all inputs to serial monitor labelled with names
+  // Pre: vars and names are nonempty and have the same length (size).
+  // works for the plotter.
+    // MUST NOT PRINT ANYWHERE ELSE.
+  // Plotter expects a specific format.
+  for(int i = 0; i < size; i++) {
+    Serial.print(names[i]);
+    Serial.print(":");
+    Serial.print(vars[i]);
+    Serial.print(",");
+  }
+  Serial.println();
+}
+
 void loop(void)
 {
   //
   unsigned long tStart = micros();
   // Orientation (degrees or radians depending on UNIT_SEL; defaults to degrees)
 
-  int16_t ax, ay, az;
-  if(imu.readAccel(ax, ay, az)) {
-    xPos = xPos + ACCEL_POS_TRANSITION * ax;
-    yPos = yPos + ACCEL_POS_TRANSITION * ay;
+  int16_t lx, ly, lz; // THANK GOD
+  if(imu.readLinear(lx, ly, lz)) {
   }
   float heading, roll, pitch;
   if(imu.readEuler(heading, roll, pitch)) {
-
-  // velocity of sensor in the direction it's facing
-  // maybe change to roll
-  headingVel = ACCEL_VEL_TRANSITION * ax / cos(DEG_2_RAD * roll);
   }
+    // velocity of sensor in the direction it's facing
+  // maybe change to roll
+  headingVel = ACCEL_VEL_TRANSITION * lx / cos(DEG_2_RAD * roll);
+
+  // lx_centered = lx - GRAVITY_ACCEL
+  xPos = xPos + ACCEL_POS_TRANSITION * lx;
+  yPos = yPos + ACCEL_POS_TRANSITION * ly;
+
   if (printCount * BNO055_SAMPLERATE_DELAY_MS >= PRINT_DELAY_MS) {
-    //enough iterations have passed that we can print the latest data
+    // float vals[] = {lx, ly, lz, roll, pitch, heading, xPos, yPos};
+    // String names[] = {"lx", "ly", "lz", "roll", "pitch", "heading", "xPos", "yPos"};
+    // plot(vals, names, 8);
+    // enough iterations have passed that we can print the latest data
     Serial.print("Heading: ");
     Serial.println(heading);
     Serial.print("Position: ");
