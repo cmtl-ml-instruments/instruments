@@ -2,8 +2,9 @@
 
 **Minimum Viable Prototype deadline: Friday 13 November.**  
 [Decision Points](#8-decision-points)  
-[The Timeline](#9-the-timeline)  
-[Who Does What](#10-who-does-what)  
+[Issues and Changes]($9-issues-and-changes)
+[The Timeline](#10-the-timeline)  
+[Who Does What](#111-who-does-what)  
 
 ---
 
@@ -52,12 +53,12 @@ handing it back to you.*
 
 *Worth thinking about: stage, club, dive bar, gallery, bedroom, bike path,
 classroom · who else is in the room, and how far away · whether the player stands,
-sits, walks, dances.*
+sits, walks, dances.*  
 The player should have plenty of space to swing the instrument around them.
 - On-Stage
-  - Needs to be capable of producing loud enough sound
+  - Needs to be capable of producing loud enough sound. It would use external amplifiers. The wireless connection also needs to be secure avoiding interference from other devices.
 - Outside
-  - Needs to be
+  - Needs to have a strong wireless connection.
 
 For the prototype, connecting to a computer over wifi for external processing will be easiest.
 
@@ -69,13 +70,11 @@ For the prototype, connecting to a computer over wifi for external processing wi
 **Which existing instrument is yours beating, and what can yours do that it can't?**
 
 *Name a specific one — a keyboard, a phone, a guitar pedal, a MIDI controller, a
-knob, SenSynth, anything.*
+knob, SenSynth, anything.* > Ours can ________________, and that one can't.
 
 - The Lethelium was a bike-wheel themed instrument at the last Guthman competition. We are beating it in the aspect of rotating the instrument changes the sound.
 - The Air Guitar is a gestural instrument that mimics the basic motions of playing a guitar. Our instrument would be more original, both in the interface, and its sound.
   - If we use the unique mechanics of the instrument as synthesis parameters, it would theoretically be a uniquely identifiable sound.
-
-> Ours can ________________, and that one can't.
 
 ## 7. Where iris fits
 
@@ -102,23 +101,18 @@ hold it another way and what that should sound like.*
 ---
 
 ## 8. Decision Points
-- Denote the 6 degrees of freedom accelerometer/gyroscopes as _6dofs_
+- Denote the 6 degrees of freedom accelerometer/gyroscopes as IMUs (inertial-measurement-unit)
 **Physical Design**
 - length of the chain: 30 inches based on a good holding height. Not super long.
-- Joints: Building a true multipendulum might be out of scope given the 360 degree rotating joints. We will go forward with the chain link design and see if it is flexible enough.
+- Joints: Building a true multi-pendulum might be out of scope given the 360 degree rotating joints. We will go forward with the chain link design and see if it is flexible enough.
 - Sensors
-  - right now we have 2-3 6dofs.
-  - we're gonna start with 2-3 spaced 10 inches apart. The multiplexer has to be used after 2.
-  - Prep the ml for a short radius, middle radius, and long radius.  
+  - right now we have 2-3 IMUs.
+  - The first prototype has 1 absolute orientation compass on the handle for position/linear acceleration and 1 accelerometer/gyroscope on the end for angular velocity & angular acceleration. The multiplexer is used to make the wiring easiers
+    - future prototypes can add more IMUs along the device, and the synthesis could be changed to sonify the "uniformity" of rotation. For example rotating multiple parts of the device in different ways simultaneously can have a different effect on the sound than rotation the whole device uniformly.
 
 **Sound**  
 - Sparkly, String Bending
-can use speed of rotation to control granular density.
-an electric guitar type
-or moving a lot through the air - wood winds.
-I could use the frequency spectrum of it as a start
-or we could use physical modelling
-
+- The idea to have grains of string-like or airy sounds that can swirl and bend in pitch and timbre depending on the gesture.
 
 **Parameter Mapping**  
 Grain Cloud Parameters (controlled by instrument)
@@ -142,39 +136,54 @@ How Grain Duration, Density, and Bandwidth, Affect the Sound
 
 [^1]: A formant is a clear pitch with nice spectra. 
 
-- How each gestural motion should affect the sound (Tentative)
-  - Map _angular_ acceleration to the bandwidth. That makes stable rotation pitched and erratic rotation noisy
-    - TODO: calculate this from gyroscope measurements
-  - Map angular velocity to either pitch or grain density.
-    - Spinning faster either makes the texture denser or makes the pitch higher
+How Gestural Motions will affect the sound (in progress)
+  - Map _angular_ acceleration to the bandwidth.
+      -  Effect: stable rotation sounds pitched and erratic rotation noisy
+  - Map angular velocity to grain density.
+    - Effect: Spinning faster either makes the texture denser
   - Map position of the handle relative to some calibration to pitch.
-    - TODO: Buy absolute orientation compass and put it near the handle, (or inside)
-  - Map _linear_ velocity or acceleration of the handle to grain duration. That hopefully makes whip motions produce sharper sounds
+  - 
+  - Map _linear_ velocity or acceleration of the handle to grain duration.
+    - Effect: Whip motions produce sharper sounds.
+    - TODO: Modify string synth to support pizzicato
   - Map position of the handle relative to the glove to spatial effects like reverb.
   - Note these motions are coupled. The gloves let you uncouple them.
   
-- Role of the gloves: 5 buttons
+- Role of the gloves: 5 buttons (TODO: implement gloves)
   - 1: Control Note/on
   - 2-5: Hold Duration, Density, Pitch, and Bandwidth, respectively[^2] (button order undecided)
-    - When you press them, the value would remain fixed regardless of the motion. When you let go, the value would ramp to its current value 
+    - When you press them, the value would remain fixed regardless of the motion. When you let go, the value would ramp to its current value
 
 [^2]: Credit to Hayden Sebastian for this idea
 
 - Physical modelling synthesis parameters may become relevant later too.
 - The randomness of the other per-grain parameters is not fully decided.
 
-- Design Changes
+## 9. Issues and Changes
+**Known Issues:**
+- The wires of Violink v1 broke constantly even at non-soldered points. This is a natural difficulty with a spinning instrument. Future wirings need to minimize stress on the wires so the instrument is less likely to break.
+- Most of the data for the training (position, linear acceleration, angular velocity, angular acceleration) is very jittery now. It has a tendency to jump to large values, which can hinder the sound. We need to use an envelope follower or another means of smoothing the data to more accurately capture the intended gestural reaction.
+- The position calculation has been quite difficult, requiring sensor fused outputs from the compass. We need to confirm that it works before moving on.
+- The training loop is currently bugged after changing the loop to account for the position calculation. While fixing it. The training could also be made more interactive, allowing us to say redo a single pose in addition to resetting all of them.
+- The input values are currently coupled. That means that although we intend the pitch calculation to be determined by vertical position only, iris will determine the position based on the locations of the other values because they are part of the same vector. We should see if this is a big issue after the position calculation is working. If it is, we can run separate iris instances to decouple parameters.
+
+- Design Changes for Violink v2.
   - Make chain links smaller to reduce chance for tangling (Smaller but more total links, may increase print time be wary)
   - Reduce size of sensor points by around half
   - Increase size of the handle, allow for inclusion of a button. (May not work with a rounded handle, experiment)
   - Determine how to set sensors upon chain with proper wiring (Sensor at base/make first link from handle a platform - linear movement, second sensor at end of chain, same as current mode, middle platform for multiplexor and ESP32)
   - Make handle more comfortable to hold for faster spin velocity (Rounded design?)
   - ~~Add another platform close to handle for microcontroller to sit so it doesn't have to be on the handle~~
-  - ESP32 Feather will need a power source to function, will need to have a powersouce at the base of the instrument as to not offset weight
+  - ESP32 Feather will need a power source to function, will need to be located at the base of the instrument as to not offset weight
   - Inclusion of a location for a battery pack to power the ESP32 Feather, most likely near the gyroscope that will be placed at the base of the instrument.
   - Inclusion of BNO055, absolute orientation - 7SEMI - https://www.amazon.com/dp/B0FBW8HZXT?
 
-## 9. The timeline
+**Alternative Design Exploration**
+- Ideally, the instrument is as lightweight as possible, like a ribbon, so that the user can spin it faster and in more complex ways.
+- I was thinking we could use the wiring itself as the instrument or a different material with the goal of minimizing the instrument weight and the stress on the wires.
+- Other design considerations for this are how we keep the components connected while spinning. They might need something that can hold them in place.
+
+## 10. The timeline
 
 Work backwards from the 13th.
 - 1 goal and stretch goal per 4 weeks leading up to prototype. Figure this out by monday.
@@ -189,7 +198,7 @@ Work backwards from the 13th.
 | Nov 13 | **Minimum viable prototype.** The physical instrument successfully connects to the ML and synthesis mapping | Triggering notes on command. Tests of other parameters |
 |**Nov 20**|**a stranger can pick it up and play it** Extra: case, color coding |Test: Doesn't work |
 
-## 10. Who does what
+## 11. Who does what
 
 Every person, every week, something specific — code, soldering, CAD, enclosure,
 sound design, testing, writing.
