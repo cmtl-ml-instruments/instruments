@@ -10,7 +10,7 @@
 		}
 ,
 		"classnamespace" : "box",
-		"rect" : [ -64.0, 108.0, 796.0, 605.0 ],
+		"rect" : [ 328.0, 115.0, 796.0, 605.0 ],
 		"openinpresentation" : 1,
 		"default_fontname" : "Avenir",
 		"gridsize" : [ 15.0, 15.0 ],
@@ -171,7 +171,6 @@
 						"classnamespace" : "box",
 						"rect" : [ 209.0, 135.0, 254.0, 334.0 ],
 						"gridsize" : [ 15.0, 15.0 ],
-						"visible" : 1,
 						"boxes" : [ 							{
 								"box" : 								{
 									"id" : "obj-8",

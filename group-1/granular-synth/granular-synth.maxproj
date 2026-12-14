@@ -2,12 +2,12 @@
 	"name" : "granular-synth",
 	"version" : 1,
 	"creationdate" : 3875572224,
-	"modificationdate" : 3875572225,
-	"viewrect" : [ 0.0, 0.0, 300.0, 500.0 ],
-	"autoorganize" : 1,
+	"modificationdate" : 3880082536,
+	"viewrect" : [ 25.0, 106.0, 300.0, 500.0 ],
+	"autoorganize" : 0,
 	"hideprojectwindow" : 0,
 	"showdependencies" : 1,
-	"autolocalize" : 0,
+	"autolocalize" : 1,
 	"contents" : 	{
 		"patchers" : 		{
 			"granular-synth.maxpat" : 			{
@@ -18,7 +18,11 @@
 
 		}
 ,
-		"media" : 		{
+		"other" : 		{
+			"README.md" : 			{
+				"kind" : "file",
+				"local" : 1
+			}
 
 		}
 
@@ -32,7 +36,7 @@
 
 	}
 ,
-	"detailsvisible" : 0,
+	"detailsvisible" : 1,
 	"amxdtype" : 0,
 	"readonly" : 0,
 	"devpathtype" : 0,
