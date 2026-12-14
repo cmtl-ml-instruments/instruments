@@ -53,4 +53,4 @@ _At this point, you should have data in Max._
 - Goal is to avoid problems here.
 - Best strategy is to turn off serial, change the poly to 1 voice. Open it, and start tracing the signal flow. Usually adsr initialization is the culprit
 
-_ At this point, you should get sound!_
+_At this point, you should get sound!_
