@@ -11,7 +11,7 @@ We want to create an interactive, flexible rope instrument paired with control g
 **Most important sections**
 |Section|Purpose|
 |-|-|
-|[Instrument Worksheet](https://github.com/cmtl-ml-instruments/instruments/blob/main/group-1/Instrument%20Worksheet.md)|Contains details of our vision for the instrument, decision points about how the instrument functions, a timeline of work, and a work distribution. Gets updated after subgroup meetings. |
+|[Instrument Worksheet](https://github.com/cmtl-ml-instruments/instruments/blob/main/group-1/Instrument%20Worksheet.md)|Contains details of our vision for the instrument, decision points about how the instrument functions, current design issues, a timeline of work, and a work distribution. Gets updated after subgroup meetings. |
 |[3D Models](https://github.com/cmtl-ml-instruments/instruments/tree/main/group-1/3D%20Models)|Contains the part model and 3D-printing file for prototypes made using SolidWorks|
 |[dual-setup-ESPNow](https://github.com/cmtl-ml-instruments/instruments/tree/main/group-1/dual-setup-ESPNow)|Contains the ESP32 code, which trains iris on sensor data and outputs parameters for the granular synth. |
 | [granular-synth](https://github.com/cmtl-ml-instruments/instruments/tree/main/group-1/3D%20Models) |A Max project that creates the sound of our instrument using granular and physical modeling synthesis. (PhM) |
