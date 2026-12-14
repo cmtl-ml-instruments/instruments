@@ -1,10 +1,9 @@
-# Instrument worksheet
+# Instrument Worksheet
 
-**Minimum Viable Prototype deadline: Friday 13 November.**  
 [Decision Points](#8-decision-points)  
-[Issues and Changes]($9-issues-and-changes)
+[Issues and Changes](#9-issues-and-changes)  
 [The Timeline](#10-the-timeline)  
-[Who Does What](#111-who-does-what)  
+[Who Does What](#11-who-does-what)  
 
 ---
 
