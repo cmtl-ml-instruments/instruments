@@ -1,25 +1,23 @@
 # Instrument Worksheet
-
-[Decision Points](#8-decision-points)  
-[Issues and Changes](#9-issues-and-changes)  
-[The Timeline](#10-the-timeline)  
-[Who Does What](#11-who-does-what)  
+Contents
+1. [The Vision](#1-the-vision)
+2. [Decision Points](#2-decision-points)
+3. [Issues and Changes](#3-issues-and-changes)
+4. [The Timeline](#4-the-timeline)
+5. [Who Does What](#5-who-does-what)
 
 ---
+## 1. The Vision
 
-## 1. The name
-
-One name. Not a project title — a name, the way a cello is called a cello.
+### 1.1 The name
 
 The Violink
 
-## 2. What it is
-
-One sentence. All three of your names underneath it.
+### 1.2 What it is
 
 We want to create an interactive flexible rope instrument paired with control gloves for both continuous and discrete input, respectively.
 
-## 3. Picking it up
+### 1.3 Picking it up
 
 **Someone who has never seen it walks in. What happens in the first ten seconds,
 before anyone explains anything?**
@@ -33,7 +31,7 @@ machine.*
 - The instrument has many joints that it can rotate on, and it immediately begins to rotate upon being picked up (possibly it makes sound)
 - The gloves and device can be color coded to imply togetherness. A shared case can be used for this too.
 
-## 4. The first ten minutes with the instrument
+### 1.4 The first ten minutes with the instrument
 
 **Once they've worked out the first thing, what keeps them there?**
 
@@ -46,7 +44,7 @@ handing it back to you.*
 - The thing that might not be immediately apparent is how to use the gloves with the rope instrument. We have in mind that the gloves can trigger notes on commands or else the performer might need to stop spinning the instrument to create silence, which is less fun.
 - The instrument is easy to start, but hard to master, which keeps the user going.
 
-## 5. The setting
+### 1.5 The setting
 
 **Where is this instrument played, and who else is there?**
 
@@ -61,7 +59,7 @@ The player should have plenty of space to swing the instrument around them.
 
 For the prototype, connecting to a computer over wifi for external processing will be easiest.
 
-## 6. What it does that another instrument can't
+### 1.6 What it does that another instrument can't
 
 - How many other instruments use rotation to create music? If the air channnel through spinning is used as a resonator, it would create novel acoustic effects. The instrument is like a string instrument, but in an unconventional way.
 - Attaching a speaker to the spinning part of the instrument would create a novel acoustic phenomenon that might be worth exploring. However, an external speaker would be easier to implement.
@@ -75,7 +73,7 @@ knob, SenSynth, anything.* > Ours can ________________, and that one can't.
 - The Air Guitar is a gestural instrument that mimics the basic motions of playing a guitar. Our instrument would be more original, both in the interface, and its sound.
   - If we use the unique mechanics of the instrument as synthesis parameters, it would theoretically be a uniquely identifiable sound.
 
-## 7. Where iris fits
+### 1.7 Where iris fits
 
 **Which part of your instrument is too complicated to write down as a rule?**
 
@@ -93,13 +91,12 @@ hold it another way and what that should sound like.*
   -   Hand gestures. - gestures on different gloves.
 
 - We could use the gloves for note onsets, or for the notes themselves, or for synthesis tied to individual parts of the instrument.
-
-  -   
 - We can also use ML to allow the performer to switch hands in performance (control hand and spinner hand). We want to unify interesting spinning gestures with interesting music.
 
 ---
 
-## 8. Decision Points
+## 2. Decision Points
+### 2.1 Instrument Layout
 - Denote the 6 degrees of freedom accelerometer/gyroscopes as IMUs (inertial-measurement-unit)
 **Physical Design**
 - length of the chain: 30 inches based on a good holding height. Not super long.
@@ -109,11 +106,11 @@ hold it another way and what that should sound like.*
   - The first prototype has 1 absolute orientation compass on the handle for position/linear acceleration and 1 accelerometer/gyroscope on the end for angular velocity & angular acceleration. The multiplexer is used to make the wiring easiers
     - future prototypes can add more IMUs along the device, and the synthesis could be changed to sonify the "uniformity" of rotation. For example rotating multiple parts of the device in different ways simultaneously can have a different effect on the sound than rotation the whole device uniformly.
 
-**Sound**  
+### 2.2 Sound 
 - Sparkly, String Bending
 - The idea to have grains of string-like or airy sounds that can swirl and bend in pitch and timbre depending on the gesture.
 
-**Parameter Mapping**  
+### 2.3 Parameter Mapping 
 Grain Cloud Parameters (controlled by instrument)
 - Grain Duration (seconds\grain): Time that each grain plays for
 - Grain Density (grains/second): Number of grains generated per second
@@ -137,17 +134,18 @@ How Grain Duration, Density, and Bandwidth, Affect the Sound
 
 How Gestural Motions will affect the sound (in progress)
   - Map _angular_ acceleration to the bandwidth.
-      -  Effect: stable rotation sounds pitched and erratic rotation noisy
+      - Effect: stable rotation sounds pitched and erratic rotation noisy
   - Map angular velocity to grain density.
-    - Effect: Spinning faster either makes the texture denser
+    - Effect: Spinning faster makes the texture more dense.
   - Map position of the handle relative to some calibration to pitch.
-  - 
+    - Effect: Play melodies by moving the path of rotation up and down.
   - Map _linear_ velocity or acceleration of the handle to grain duration.
     - Effect: Whip motions produce sharper sounds.
     - TODO: Modify string synth to support pizzicato
   - Map position of the handle relative to the glove to spatial effects like reverb.
-  - Note these motions are coupled. The gloves let you uncouple them.
-  
+
+
+Note these motions are coupled. The gloves let you uncouple them.  
 - Role of the gloves: 5 buttons (TODO: implement gloves)
   - 1: Control Note/on
   - 2-5: Hold Duration, Density, Pitch, and Bandwidth, respectively[^2] (button order undecided)
@@ -158,15 +156,15 @@ How Gestural Motions will affect the sound (in progress)
 - Physical modelling synthesis parameters may become relevant later too.
 - The randomness of the other per-grain parameters is not fully decided.
 
-## 9. Issues and Changes
-**Known Issues:**
+## 3. Issues and Changes
+### 3.1 Known Issues
 - The wires of Violink v1 broke constantly even at non-soldered points. This is a natural difficulty with a spinning instrument. Future wirings need to minimize stress on the wires so the instrument is less likely to break.
 - Most of the data for the training (position, linear acceleration, angular velocity, angular acceleration) is very jittery now. It has a tendency to jump to large values, which can hinder the sound. We need to use an envelope follower or another means of smoothing the data to more accurately capture the intended gestural reaction.
 - The position calculation has been quite difficult, requiring sensor fused outputs from the compass. We need to confirm that it works before moving on.
 - The training loop is currently bugged after changing the loop to account for the position calculation. While fixing it. The training could also be made more interactive, allowing us to say redo a single pose in addition to resetting all of them.
-- The input values are currently coupled. That means that although we intend the pitch calculation to be determined by vertical position only, iris will determine the position based on the locations of the other values because they are part of the same vector. We should see if this is a big issue after the position calculation is working. If it is, we can run separate iris instances to decouple parameters.
+- The input values are currently coupled. That means that although we intend the pitch calculation to be determined by vertical position only, iris will determine the position based on the locations of the other values because they are part of the same training vector. We should see if this is a big issue after the position calculation is working. If it is, we can run separate iris instances to decouple parameters.
 
-- Design Changes for Violink v2.
+### 3.2 Design Changes for Violink v2.
   - Make chain links smaller to reduce chance for tangling (Smaller but more total links, may increase print time be wary)
   - Reduce size of sensor points by around half
   - Increase size of the handle, allow for inclusion of a button. (May not work with a rounded handle, experiment)
@@ -177,15 +175,15 @@ How Gestural Motions will affect the sound (in progress)
   - Inclusion of a location for a battery pack to power the ESP32 Feather, most likely near the gyroscope that will be placed at the base of the instrument.
   - Inclusion of BNO055, absolute orientation - 7SEMI - https://www.amazon.com/dp/B0FBW8HZXT?
 
-**Alternative Design Exploration**
+### 3.3 Alternative Design Exploration
 - Ideally, the instrument is as lightweight as possible, like a ribbon, so that the user can spin it faster and in more complex ways.
 - I was thinking we could use the wiring itself as the instrument or a different material with the goal of minimizing the instrument weight and the stress on the wires.
 - Other design considerations for this are how we keep the components connected while spinning. They might need something that can hold them in place.
 
-## 10. The timeline
+## 4. The timeline
 
 Work backwards from the 13th.
-- 1 goal and stretch goal per 4 weeks leading up to prototype. Figure this out by monday.
+- 1 goal and stretch goal per 4 weeks leading up to prototype.
 
 | Date | What exists by the end of that week | A test of it that could fail |
 |---|---|---|
@@ -197,7 +195,7 @@ Work backwards from the 13th.
 | Nov 13 | **Minimum viable prototype.** The physical instrument successfully connects to the ML and synthesis mapping | Triggering notes on command. Tests of other parameters |
 |**Nov 20**|**a stranger can pick it up and play it** Extra: case, color coding |Test: Doesn't work |
 
-## 11. Who does what
+## 5. Who does what
 
 Every person, every week, something specific — code, soldering, CAD, enclosure,
 sound design, testing, writing.
