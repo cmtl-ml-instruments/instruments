@@ -163,6 +163,7 @@ Note these motions are coupled. The gloves let you uncouple them.
 - The position calculation has been quite difficult, requiring sensor fused outputs from the compass. We need to confirm that it works before moving on.
 - The training loop is currently bugged after changing the loop to account for the position calculation. While fixing it. The training could also be made more interactive, allowing us to say redo a single pose in addition to resetting all of them.
 - The input values are currently coupled. That means that although we intend the pitch calculation to be determined by vertical position only, iris will determine the position based on the locations of the other values because they are part of the same training vector. We should see if this is a big issue after the position calculation is working. If it is, we can run separate iris instances to decouple parameters.
+- The violin grain has limited pitch range because tapin~/tapout~ cannot support small enough delays. A solution with gen~ is in progress.
 
 ### 3.2 Design Changes for Violink v2.
   - Make chain links smaller to reduce chance for tangling (Smaller but more total links, may increase print time be wary)
